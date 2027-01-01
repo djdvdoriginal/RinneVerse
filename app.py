@@ -484,12 +484,14 @@ def build_ui(
                                 value=init_ckpts[0],
                                 allow_custom_value=True,
                             )
+                            default_quality_label = default_preset.get("default_quality", "Faster (17 steps)")
+                            default_steps_total = QUALITY_PRESETS.get(default_quality_label, 17)
                             switch_step_sl = gr.Slider(
                                 label="Paso de cambio (Etapa 1 → Etapa 2)",
                                 minimum=1,
-                                maximum=29,
+                                maximum=max(1, default_steps_total - 1),
                                 step=1,
-                                value=10,
+                                value=min(int(default_preset.get("default_switch_step", 6)), max(1, default_steps_total - 1)),
                             )
 
                             gr.Markdown("### 🎨 Sampler & Seed")
@@ -838,10 +840,16 @@ def build_ui(
                 if p.get("default_stage1_model")
                 else gr.update()
             )
+            quality_label = p.get("default_quality", "Faster (17 steps)")
+            quality_total = QUALITY_PRESETS.get(quality_label, 17)
+            switch_max = max(1, quality_total - 1)
             switch_update = (
-                gr.update(value=int(p["default_switch_step"]))
+                gr.update(
+                    maximum=switch_max,
+                    value=min(int(p["default_switch_step"]), switch_max),
+                )
                 if p.get("default_switch_step") is not None
-                else gr.update()
+                else gr.update(maximum=switch_max)
             )
             return (
                 gr.update(value=p.get("default_model", "")),
@@ -851,7 +859,7 @@ def build_ui(
                 gr.update(value=int(p.get("default_clip_skip", 1))),
                 gr.update(value=p.get("default_sampler", "dpmpp_2m_sde_gpu")),
                 gr.update(value=p.get("default_scheduler", "karras")),
-                gr.update(value=p.get("default_quality", "Faster (17 steps)")),
+                gr.update(value=quality_label),
                 gr.update(value=p.get("default_resolution", "3:4 — 896 × 1152 (Retrato SDXL)")),
                 gr.update(value=bool(p.get("default_two_stage", False))),
                 stage1_update,
@@ -1506,12 +1514,16 @@ def build_ui(
                         suffix = Path(item["filename"]).suffix or ".mp4"
                         out_path = OUTPUTS_DIR / f"rv_i2v_{int(time.time() * 1000)}_{actual_seed}{suffix}"
                         out_path.write_bytes(item["bytes"])
+                        if free_vram:
+                            client.free_memory()
                         yield (
                             str(out_path),
-                            f"✅ Video generado en {total_str} (Seed {actual_seed}) — guardado en {out_path.name}",
+                            f"✅ Video generado en {total_str} (Seed {actual_seed}) — guardado en {out_path.name} (RAM/VRAM liberada)",
                         )
                         return
 
+                if free_vram:
+                    client.free_memory()
                 yield None, f"ComfyUI terminó en {total_str} pero no devolvió ningún archivo de video."
             except Exception as exc:
                 yield None, f"❌ Error en I2V: {exc}"

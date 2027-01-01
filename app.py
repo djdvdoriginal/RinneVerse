@@ -307,7 +307,7 @@ def extract_face_images(inputs: Any) -> list[str]:
 
 
 def scan_output_images(*dirs: str | Path) -> list[tuple[str, str]]:
-    """Lista todas las imágenes guardadas en outputs/ y ComfyUI/output/ (más recientes primero)."""
+    """Lista todas las imágenes guardadas en outputs/ (más antiguas primero)."""
     exts = {".png", ".jpg", ".jpeg", ".webp"}
     found: list[Path] = []
     seen: set[Path] = set()
@@ -321,7 +321,7 @@ def scan_output_images(*dirs: str | Path) -> list[tuple[str, str]]:
                 if rp not in seen:
                     seen.add(rp)
                     found.append(p)
-    found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    found.sort(key=lambda p: p.stat().st_mtime, reverse=False)
     return [(str(p), p.name) for p in found]
 
 
@@ -690,7 +690,7 @@ def build_ui(
             # PESTAÑA 3: GALERÍA DEDICADA (OUTPUT)
             # ================================================================
             with gr.Tab("🗂️ Galería", id="tab_gallery") as gal_tab:
-                gr.Markdown("Todas las imágenes guardadas en `outputs/` (más recientes primero).")
+                gr.Markdown("Todas las imágenes guardadas en `outputs/` (en orden de creación).")
                 with gr.Row():
                     gal_refresh_btn = gr.Button("🔄 Actualizar galería")
                     gal_send_i2v_btn = gr.Button("➡️ Enviar seleccionada a I2V", variant="primary")

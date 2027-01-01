@@ -30,7 +30,7 @@ def run_cmd(cmd: list[str], cwd: Path | None = None) -> None:
 def ensure_rinneverse_deps() -> None:
     req = ROOT_DIR / "requirements.txt"
     if req.exists():
-        run_cmd([sys.executable, "-m", "pip", "install", "-q", "-r", str(req)])
+        run_cmd([sys.executable, "-m", "pip", "install", "-r", str(req)])
 
 
 def setup_and_start_comfyui(
@@ -57,11 +57,9 @@ def setup_and_start_comfyui(
         comfy_req = comfy_dir / "requirements.txt"
         if comfy_req.exists():
             print("📦 Instalando dependencias de ComfyUI...", flush=True)
-            run_cmd([sys.executable, "-m", "pip", "install", "-q", "-r", str(comfy_req)])
+            run_cmd([sys.executable, "-m", "pip", "install", "-r", str(comfy_req)])
 
-    log_path = ROOT_DIR / "comfyui.log"
-    print(f"🚀 Arrancando ComfyUI en segundo plano (log: {log_path})...", flush=True)
-    log_file = open(log_path, "w", encoding="utf-8")
+    print("🚀 Arrancando ComfyUI en segundo plano (output en vivo)...", flush=True)
     proc = subprocess.Popen(
         [
             sys.executable,
@@ -75,8 +73,8 @@ def setup_and_start_comfyui(
             "auto",
         ],
         cwd=str(comfy_dir),
-        stdout=log_file,
-        stderr=subprocess.STDOUT,
+        stdout=sys.stdout,
+        stderr=sys.stderr,
     )
 
     def _cleanup() -> None:
@@ -86,17 +84,13 @@ def setup_and_start_comfyui(
                 proc.wait(timeout=5)
             except Exception:
                 proc.kill()
-        try:
-            log_file.close()
-        except Exception:
-            pass
 
     atexit.register(_cleanup)
 
     print("⏳ Esperando a que ComfyUI responda...", flush=True)
     for _ in range(90):
         if proc.poll() is not None:
-            print(f"❌ ComfyUI se cerró antes de tiempo. Revisa {log_path}", flush=True)
+            print("❌ ComfyUI se cerró antes de tiempo (revisa el output de arriba).", flush=True)
             return proc
         try:
             if requests.get(f"{comfy_url}/system_stats", timeout=2).status_code == 200:
@@ -106,7 +100,7 @@ def setup_and_start_comfyui(
             pass
         time.sleep(2)
 
-    print(f"⚠️ ComfyUI tardó más de lo esperado; revisa {log_path}", flush=True)
+    print("⚠️ ComfyUI tardó más de lo esperado; revisa el output de arriba.", flush=True)
     return proc
 
 

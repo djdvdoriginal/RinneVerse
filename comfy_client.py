@@ -327,8 +327,8 @@ def build_sdxl_workflow(
             )
             iid_face = add_node(
                 "InstantIDFaceAnalysis",
-                {"provider": "CUDA"},
-                title="InstantID Face Analysis",
+                {"provider": "CPU"},
+                title="InstantID Face Analysis (CPU)",
             )
             iid_cn = add_node(
                 "ControlNetLoader",
@@ -365,9 +365,9 @@ def build_sdxl_workflow(
                     "model": model_ref,
                     "preset": "FACEID PLUS V2",
                     "lora_strength": float(faceid_weight),
-                    "provider": "CUDA",
+                    "provider": "CPU",
                 },
-                title="FaceID Plus v2 Loader",
+                title="FaceID Plus v2 Loader (CPU)",
             )
             faceid_apply = add_node(
                 "IPAdapterFaceID",

@@ -588,7 +588,6 @@ def build_ui(
                             allow_preview=True,
                         )
                         with gr.Row():
-                            t2i_gal_refresh_btn = gr.Button("🔄 Actualizar")
                             use_seed_btn = gr.Button("📌 Usar esta Seed")
                             load_settings_btn = gr.Button("🔁 Cargar ajustes")
                             send_i2v_btn = gr.Button("➡️ Enviar a I2V", variant="primary")
@@ -648,7 +647,7 @@ def build_ui(
             # ================================================================
             # PESTAÑA 3: GALERÍA DEDICADA (OUTPUT)
             # ================================================================
-            with gr.Tab("🗂️ Galería", id="tab_gallery"):
+            with gr.Tab("🗂️ Galería", id="tab_gallery") as gal_tab:
                 gr.Markdown("Todas las imágenes guardadas en `outputs/` (más recientes primero).")
                 with gr.Row():
                     gal_refresh_btn = gr.Button("🔄 Actualizar galería")
@@ -1149,20 +1148,6 @@ def build_ui(
                 return gr.update(), "Esta imagen no tiene metadata de seed."
             return gr.update(value=seed_val), f"📌 Seed {seed_val} cargada."
 
-        def on_t2i_refresh_gallery() -> tuple[Any, str]:
-            controller.gallery_records = load_output_records(OUTPUTS_DIR)
-            controller.selected_index = None
-            return (
-                _format_gallery(controller.gallery_records),
-                f"🔄 {len(controller.gallery_records)} imagen(es) cargadas desde outputs/.",
-            )
-
-        t2i_gal_refresh_btn.click(
-            fn=on_t2i_refresh_gallery,
-            inputs=[],
-            outputs=[gallery, t2i_status],
-        )
-
         use_seed_btn.click(fn=on_use_seed, inputs=[], outputs=[seed_in, t2i_status])
 
         def on_load_settings() -> tuple[Any, ...]:
@@ -1349,6 +1334,7 @@ def build_ui(
             )
 
         gal_refresh_btn.click(fn=refresh_dedicated_gallery, inputs=[], outputs=[gal_full, gal_selected_info])
+        gal_tab.select(fn=refresh_dedicated_gallery, inputs=[], outputs=[gal_full, gal_selected_info])
         gal_full.select(fn=on_dedicated_select, inputs=[], outputs=[gal_selected_info])
         gal_send_i2v_btn.click(
             fn=on_dedicated_send_i2v,

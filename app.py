@@ -675,7 +675,9 @@ def build_ui(
                             label="Liberar VRAM de SDXL antes de generar (recomendado en Colab T4)",
                             value=True,
                         )
-                        i2v_gen_btn = gr.Button("🎬 Generar Video", variant="primary")
+                        with gr.Row():
+                            i2v_dl_btn = gr.Button("📥 Descargar modelos Wan 2.2 (5 archivos)")
+                            i2v_gen_btn = gr.Button("🎬 Generar Video", variant="primary")
                         i2v_status = gr.Textbox(
                             label="Estado I2V",
                             value="Listo — usa Wan 2.2 Remix v3 GGUF (High/Low). Envía una imagen desde T2I o Galería.",
@@ -1372,6 +1374,64 @@ def build_ui(
                 return None, "ComfyUI terminó pero no devolvió ningún archivo de video."
             except Exception as exc:
                 return None, f"❌ Error en I2V: {exc}"
+
+        def download_wan_models(
+            manual_token: str,
+            progress: gr.Progress = gr.Progress(),
+        ) -> str:
+            base = Path(comfy_dir) / "models"
+            civitai_token = resolve_civitai_token(manual_token or None)
+            targets = [
+                (
+                    "https://civitai.red/api/download/models/2780280?fileId=2666526",
+                    base / "diffusion_models" / "wan22RemixT2VI2V_i2vHighV30-Q3_K_M.gguf",
+                    True,
+                ),
+                (
+                    "https://civitai.red/api/download/models/2780181?fileId=2666411",
+                    base / "diffusion_models" / "wan22RemixT2VI2V_i2vLowV30-Q3_K_M.gguf",
+                    True,
+                ),
+                (
+                    "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q4_K_M.gguf",
+                    base / "text_encoders" / "umt5-xxl-encoder-Q4_K_M.gguf",
+                    False,
+                ),
+                (
+                    "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors",
+                    base / "vae" / "wan_2.1_vae.safetensors",
+                    False,
+                ),
+                (
+                    "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/clip_vision/clip_vision_h.safetensors",
+                    base / "clip_vision" / "clip_vision_h.safetensors",
+                    False,
+                ),
+            ]
+            logs: list[str] = []
+            for url, dest, needs_token in targets:
+                if dest.exists() and dest.stat().st_size > 1_000_000:
+                    logs.append(f"⏭️ Ya existe: {dest.name}")
+                    continue
+                if needs_token and not civitai_token:
+                    logs.append(
+                        f"⚠️ Falta CIVITAI_TOKEN para bajar {dest.name} (agrégalo en Secretos de Colab o en la pestaña Descargador CivitAI)."
+                    )
+                    continue
+                ok, msg, _ = download_direct_url(
+                    url,
+                    dest,
+                    token=civitai_token if needs_token else None,
+                    progress_cb=lambda ratio, text: progress(ratio, desc=text),
+                )
+                logs.append(msg)
+            return "\n".join(logs)
+
+        i2v_dl_btn.click(
+            fn=download_wan_models,
+            inputs=[dl_token],
+            outputs=[i2v_status],
+        )
 
         i2v_gen_btn.click(
             fn=run_i2v,

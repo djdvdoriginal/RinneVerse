@@ -57,7 +57,7 @@ def download_direct_url(
     dest = Path(dest_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
     final_url = url
-    if token and "civitai.com" in url and "token=" not in url:
+    if token and ("civitai.com" in url or "civitai.red" in url) and "token=" not in url:
         sep = "&" if "?" in url else "?"
         final_url = f"{url}{sep}token={token}"
 

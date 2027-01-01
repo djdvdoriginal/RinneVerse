@@ -13,12 +13,12 @@ pip install -r requirements.txt
 python launch.py
 ```
 
-## Uso en Google Colab
-```bash
-git clone https://github.com/djdvdoriginal/RinneVerse.git /content/RinneVerse
-cd /content/RinneVerse
-pip install -r requirements.txt
-python launch.py --share
+## Uso en Google Colab (GPU T4)
+```python
+!git clone https://github.com/djdvdoriginal/RinneVerse.git /content/RinneVerse
+%cd /content/RinneVerse
+!python launch.py --share
 ```
 
+> `launch.py` detecta Google Colab automáticamente: clona **ComfyUI** en `/content/RinneVerse/ComfyUI`, instala dependencias, lo arranca en segundo plano (sin ngrok) y abre Gradio con enlace público `gradio.live`.
 > Si agregas el secreto `CIVITAI_TOKEN` en Colab, el descargador lo detecta automáticamente.

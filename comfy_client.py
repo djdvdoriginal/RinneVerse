@@ -270,6 +270,7 @@ def build_sdxl_workflow(
     switch_step: int = 6,
     loras: list[tuple[bool, str, float]] | None = None,
     face_image_name: str | None = None,
+    face_image_names: list[str] | None = None,
     instantid_weight: float = 0.75,
     instantid_controlnet_weight: float = 0.35,
     faceid_weight: float = 0.60,
@@ -377,7 +378,7 @@ def build_sdxl_workflow(
                     "weight": float(faceid_weight),
                     "weight_faceidv2": float(faceid_weight),
                     "weight_type": "linear",
-                    "combine_embeds": "concat",
+                    "combine_embeds": "average",
                     "start_at": 0.0,
                     "end_at": 1.0,
                     "embeds_scaling": "V only",
@@ -394,10 +395,22 @@ def build_sdxl_workflow(
         title="Empty Latent",
     )
 
+    all_face_names = list(face_image_names or [])
+    if face_image_name and face_image_name not in all_face_names:
+        all_face_names.insert(0, face_image_name)
+
     face_img_ref: list[Any] | None = None
-    if face_image_name:
-        face_load_id = add_node("LoadImage", {"image": face_image_name}, title="Foto de Rostro")
-        face_img_ref = [face_load_id, 0]
+    if all_face_names:
+        first_id = add_node("LoadImage", {"image": all_face_names[0]}, title="Foto de Rostro 1")
+        face_img_ref = [first_id, 0]
+        for idx, extra_name in enumerate(all_face_names[1:], start=2):
+            extra_id = add_node("LoadImage", {"image": extra_name}, title=f"Foto de Rostro {idx}")
+            batch_id = add_node(
+                "ImageBatch",
+                {"image1": face_img_ref, "image2": [extra_id, 0]},
+                title=f"Faceset Batch {idx}",
+            )
+            face_img_ref = [batch_id, 0]
 
     # Checkpoint principal (o Etapa 2 si two_stage está activo)
     ckpt_main_id = add_node(

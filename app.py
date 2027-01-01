@@ -8,6 +8,7 @@ import random
 import tempfile
 import threading
 import time
+import zipfile
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -273,6 +274,37 @@ def _save_output_image(img: Image.Image, seed: int) -> str:
     return str(path)
 
 
+def extract_face_images(inputs: Any) -> list[str]:
+    """Convierte 1 foto, varias fotos sueltas o un .zip de faceset en una lista de rutas de imagen."""
+    if not inputs:
+        return []
+    if isinstance(inputs, (str, Path)):
+        raw_list = [str(inputs)]
+    else:
+        raw_list = [
+            x["name"] if isinstance(x, dict) and "name" in x else getattr(x, "name", str(x))
+            for x in inputs
+            if x
+        ]
+
+    exts = {".png", ".jpg", ".jpeg", ".webp"}
+    result: list[str] = []
+    for item in raw_list:
+        p = Path(item)
+        if not p.exists():
+            continue
+        if p.suffix.lower() == ".zip" and zipfile.is_zipfile(p):
+            extract_dir = Path(tempfile.mkdtemp(prefix="rv_faceset_"))
+            with zipfile.ZipFile(p, "r") as zf:
+                zf.extractall(extract_dir)
+            for inner in sorted(extract_dir.rglob("*")):
+                if inner.is_file() and inner.suffix.lower() in exts and "__MACOSX" not in str(inner):
+                    result.append(str(inner))
+        elif p.suffix.lower() in exts:
+            result.append(str(p))
+    return result
+
+
 def scan_output_images(*dirs: str | Path) -> list[tuple[str, str]]:
     """Lista todas las imágenes guardadas en outputs/ y ComfyUI/output/ (más recientes primero)."""
     exts = {".png", ".jpg", ".jpeg", ".webp"}
@@ -424,10 +456,10 @@ def build_ui(
                                 value=default_preset.get("default_quality", "Speed (30 steps)"),
                             )
 
-                        face_image_in = gr.Image(
-                            label="Foto de rostro (opcional — activa InstantID + FaceID Plus v2)",
-                            type="filepath",
-                            height=220,
+                        face_image_in = gr.File(
+                            label="Foto(s) de rostro o faceset .zip (opcional — InstantID + FaceID Plus v2)",
+                            file_count="multiple",
+                            file_types=["image", ".zip"],
                         )
 
                         demo_mode_chk = gr.Checkbox(
@@ -507,6 +539,12 @@ def build_ui(
                                 maximum=1.5,
                                 step=0.05,
                                 value=0.60,
+                            )
+                            dl_identity_btn = gr.Button("📥 Descargar modelos de Identidad (InstantID + FaceID)")
+                            identity_dl_status = gr.Textbox(
+                                label="Estado modelos de Identidad",
+                                value="Solo necesario la primera vez que uses foto(s) de rostro.",
+                                interactive=False,
                             )
 
                             gr.Markdown(
@@ -978,9 +1016,9 @@ def build_ui(
 
                     # ---- MODO REAL COMFYUI ----
                     try:
-                        face_name = None
-                        if cfg_now["face_image"]:
-                            face_name = client.upload_image(cfg_now["face_image"])
+                        face_names: list[str] = []
+                        for fpath in extract_face_images(cfg_now["face_image"]):
+                            face_names.append(client.upload_image(fpath))
 
                         wf, run_seed = build_sdxl_workflow(
                             positive=cfg_now["positive"],
@@ -998,7 +1036,7 @@ def build_ui(
                             stage1_checkpoint=cfg_now["stage1_checkpoint"],
                             switch_step=cfg_now["switch_step"],
                             loras=cfg_now["loras"],
-                            face_image_name=face_name,
+                            face_image_names=face_names,
                             instantid_weight=cfg_now["instantid_weight"],
                             instantid_controlnet_weight=cfg_now["instantid_cn_weight"],
                             faceid_weight=cfg_now["faceid_weight"],
@@ -1295,6 +1333,49 @@ def build_ui(
                 i2v_free_vram,
             ],
             outputs=[i2v_video_out, i2v_status],
+        )
+
+        def download_identity_models(progress: gr.Progress = gr.Progress()) -> str:
+            base = Path(comfy_dir) / "models"
+            targets = [
+                (
+                    "https://huggingface.co/InstantX/InstantID/resolve/main/ip-adapter.bin",
+                    base / "instantid" / "ip-adapter.bin",
+                ),
+                (
+                    "https://huggingface.co/InstantX/InstantID/resolve/main/ControlNetModel/diffusion_pytorch_model.safetensors",
+                    base / "controlnet" / "diffusion_pytorch_model.safetensors",
+                ),
+                (
+                    "https://huggingface.co/h94/IP-Adapter-FaceID/resolve/main/ip-adapter-faceid-plusv2_sdxl.bin",
+                    base / "ipadapter" / "ip-adapter-faceid-plusv2_sdxl.bin",
+                ),
+                (
+                    "https://huggingface.co/h94/IP-Adapter-FaceID/resolve/main/ip-adapter-faceid-plusv2_sdxl_lora.safetensors",
+                    base / "loras" / "ip-adapter-faceid-plusv2_sdxl_lora.safetensors",
+                ),
+                (
+                    "https://huggingface.co/h94/IP-Adapter/resolve/main/models/image_encoder/model.safetensors",
+                    base / "clip_vision" / "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors",
+                ),
+            ]
+            logs: list[str] = []
+            for url, dest in targets:
+                if dest.exists() and dest.stat().st_size > 1_000_000:
+                    logs.append(f"⏭️ Ya existe: {dest.name}")
+                    continue
+                ok, msg, _ = download_direct_url(
+                    url,
+                    dest,
+                    progress_cb=lambda ratio, text: progress(ratio, desc=text),
+                )
+                logs.append(msg)
+            return "\n".join(logs)
+
+        dl_identity_btn.click(
+            fn=download_identity_models,
+            inputs=[],
+            outputs=[identity_dl_status],
         )
 
         # ---- Galería dedicada (Output) ----

@@ -16,6 +16,10 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent
 DEFAULT_COMFY_REPO = "https://github.com/comfyanonymous/ComfyUI.git"
+DEFAULT_CUSTOM_NODES = [
+    "https://github.com/cubiq/ComfyUI_InstantID.git",
+    "https://github.com/cubiq/ComfyUI_IPAdapter_plus.git",
+]
 
 
 def is_colab() -> bool:
@@ -31,6 +35,22 @@ def ensure_rinneverse_deps() -> None:
     req = ROOT_DIR / "requirements.txt"
     if req.exists():
         run_cmd([sys.executable, "-m", "pip", "install", "-r", str(req)])
+
+
+def ensure_custom_nodes(comfy_dir: Path, install_deps: bool = True) -> None:
+    nodes_dir = comfy_dir / "custom_nodes"
+    nodes_dir.mkdir(parents=True, exist_ok=True)
+    for repo_url in DEFAULT_CUSTOM_NODES:
+        name = repo_url.rstrip("/").split("/")[-1].replace(".git", "")
+        dest = nodes_dir / name
+        if not dest.exists():
+            print(f"🔌 Clonando nodo {name}...", flush=True)
+            run_cmd(["git", "clone", "--depth", "1", repo_url, str(dest)])
+        if install_deps:
+            req = dest / "requirements.txt"
+            if req.exists():
+                print(f"📦 Instalando dependencias de {name}...", flush=True)
+                run_cmd([sys.executable, "-m", "pip", "install", "-r", str(req)])
 
 
 def setup_and_start_comfyui(
@@ -58,6 +78,8 @@ def setup_and_start_comfyui(
         if comfy_req.exists():
             print("📦 Instalando dependencias de ComfyUI...", flush=True)
             run_cmd([sys.executable, "-m", "pip", "install", "-r", str(comfy_req)])
+
+    ensure_custom_nodes(comfy_dir, install_deps=install_deps)
 
     print("🚀 Arrancando ComfyUI en segundo plano (output en vivo)...", flush=True)
     proc = subprocess.Popen(

@@ -193,9 +193,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--vram-mode",
         type=str,
-        default="highvram",
+        default="auto",
         choices=["auto", "highvram", "normalvram", "lowvram"],
-        help="Modo de VRAM para ComfyUI (default: highvram).",
+        help="Modo de VRAM para ComfyUI (default: auto).",
     )
     parser.add_argument(
         "--no-browser",

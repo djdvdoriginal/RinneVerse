@@ -81,6 +81,19 @@ def setup_and_start_comfyui(
 
     ensure_custom_nodes(comfy_dir, install_deps=install_deps)
 
+    # Corrige la carpeta anidada antelopev2/antelopev2 que crea insightface al descomprimir.
+    ant_dir = comfy_dir / "models" / "insightface" / "models" / "antelopev2"
+    ant_nested = ant_dir / "antelopev2"
+    if ant_nested.is_dir():
+        for item in ant_nested.iterdir():
+            dest = ant_dir / item.name
+            if not dest.exists():
+                item.rename(dest)
+        try:
+            ant_nested.rmdir()
+        except Exception:
+            pass
+
     print("🚀 Arrancando ComfyUI en segundo plano (output en vivo)...", flush=True)
     proc = subprocess.Popen(
         [

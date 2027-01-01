@@ -1370,6 +1370,39 @@ def build_ui(
                     progress_cb=lambda ratio, text: progress(ratio, desc=text),
                 )
                 logs.append(msg)
+
+            # Descargar y extraer antelopev2 (corrige carpeta anidada antelopev2/antelopev2/)
+            ant_dir = base / "insightface" / "models" / "antelopev2"
+            nested = ant_dir / "antelopev2"
+            if nested.is_dir():
+                for f in nested.iterdir():
+                    target = ant_dir / f.name
+                    if not target.exists():
+                        f.rename(target)
+                try:
+                    nested.rmdir()
+                except Exception:
+                    pass
+            if not list(ant_dir.glob("*.onnx")):
+                zip_dest = base / "insightface" / "models" / "antelopev2.zip"
+                ok, msg, _ = download_direct_url(
+                    "https://github.com/deepinsight/insightface/releases/download/model-zoo/antelopev2.zip",
+                    zip_dest,
+                    progress_cb=lambda ratio, text: progress(ratio, desc=text),
+                )
+                if ok and zip_dest.exists():
+                    with zipfile.ZipFile(zip_dest, "r") as zf:
+                        zf.extractall(base / "insightface" / "models")
+                    if nested.is_dir():
+                        for f in nested.iterdir():
+                            target = ant_dir / f.name
+                            if not target.exists():
+                                f.rename(target)
+                    logs.append(f"✅ antelopev2 listo en {ant_dir}")
+                else:
+                    logs.append(msg)
+            else:
+                logs.append("⏭️ Ya existe: antelopev2 (*.onnx)")
             return "\n".join(logs)
 
         dl_identity_btn.click(

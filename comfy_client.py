@@ -319,37 +319,7 @@ def build_sdxl_workflow(
         neg_ref: list[Any],
         face_img_ref: list[Any],
     ) -> tuple[list[Any], list[Any], list[Any]]:
-        # FaceID Plus v2 va PRIMERO porque NO depende del prompt:
-        # así ComfyUI conserva en caché CLIPVision + FaceID aunque edites el prompt.
-        if faceid_weight > 0:
-            faceid_loader = add_node(
-                "IPAdapterUnifiedLoaderFaceID",
-                {
-                    "model": model_ref,
-                    "preset": "FACEID PLUS V2",
-                    "lora_strength": float(faceid_weight),
-                    "provider": "CPU",
-                },
-                title="FaceID Plus v2 Loader (CPU)",
-            )
-            faceid_apply = add_node(
-                "IPAdapterFaceID",
-                {
-                    "model": [faceid_loader, 0],
-                    "ipadapter": [faceid_loader, 1],
-                    "image": face_img_ref,
-                    "weight": float(faceid_weight),
-                    "weight_faceidv2": float(faceid_weight),
-                    "weight_type": "linear",
-                    "combine_embeds": "average",
-                    "start_at": 0.0,
-                    "end_at": 1.0,
-                    "embeds_scaling": "V only",
-                },
-                title="Apply FaceID Plus v2",
-            )
-            model_ref = [faceid_apply, 0]
-
+        # InstantID va primero y FaceID Plus v2 después (evita quemar las atenciones).
         if instantid_weight > 0:
             iid_model = add_node(
                 "InstantIDModelLoader",
@@ -388,6 +358,35 @@ def build_sdxl_workflow(
             model_ref = [iid_apply, 0]
             pos_ref = [iid_apply, 1]
             neg_ref = [iid_apply, 2]
+
+        if faceid_weight > 0:
+            faceid_loader = add_node(
+                "IPAdapterUnifiedLoaderFaceID",
+                {
+                    "model": model_ref,
+                    "preset": "FACEID PLUS V2",
+                    "lora_strength": float(faceid_weight),
+                    "provider": "CPU",
+                },
+                title="FaceID Plus v2 Loader (CPU)",
+            )
+            faceid_apply = add_node(
+                "IPAdapterFaceID",
+                {
+                    "model": [faceid_loader, 0],
+                    "ipadapter": [faceid_loader, 1],
+                    "image": face_img_ref,
+                    "weight": float(faceid_weight),
+                    "weight_faceidv2": float(faceid_weight),
+                    "weight_type": "linear",
+                    "combine_embeds": "average",
+                    "start_at": 0.0,
+                    "end_at": 1.0,
+                    "embeds_scaling": "V only",
+                },
+                title="Apply FaceID Plus v2",
+            )
+            model_ref = [faceid_apply, 0]
 
         return model_ref, pos_ref, neg_ref
 

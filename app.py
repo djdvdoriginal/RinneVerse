@@ -19,6 +19,7 @@ from PIL import Image, ImageDraw
 from comfy_client import (
     ComfyClient,
     build_sdxl_workflow,
+    build_wan_i2v_workflow,
     load_and_patch_wan_workflow,
     resolve_seed,
 )
@@ -668,6 +669,7 @@ def build_ui(
                         with gr.Row():
                             i2v_steps = gr.Number(label="Steps", value=6, precision=0)
                             i2v_cfg = gr.Number(label="CFG", value=1.0)
+                            i2v_shift = gr.Number(label="Shift", value=5.0)
                             i2v_seed = gr.Number(label="Seed (-1 = aleatoria)", value=-1, precision=0)
                         i2v_free_vram = gr.Checkbox(
                             label="Liberar VRAM de SDXL antes de generar (recomendado en Colab T4)",
@@ -676,11 +678,7 @@ def build_ui(
                         i2v_gen_btn = gr.Button("🎬 Generar Video", variant="primary")
                         i2v_status = gr.Textbox(
                             label="Estado I2V",
-                            value=(
-                                "Plantilla API lista."
-                                if WAN_TEMPLATE_PATH.exists()
-                                else "Nota: exporta tu Wan2.2_Remix_v3_I2V_T4_GGUF en formato API a workflows/wan22_i2v_api.json."
-                            ),
+                            value="Listo — usa Wan 2.2 Remix v3 GGUF (High/Low). Envía una imagen desde T2I o Galería.",
                             interactive=False,
                         )
                     with gr.Column(scale=5):
@@ -1323,6 +1321,7 @@ def build_ui(
             fps: int,
             steps: int,
             cfg: float,
+            shift: float,
             seed: int,
             free_vram: bool,
         ) -> tuple[Any, str]:
@@ -1330,36 +1329,46 @@ def build_ui(
                 return None, "Sube o envía una imagen de entrada primero."
             if not client.is_alive():
                 return None, f"ComfyUI no está conectado en {client.base_url}."
-            if not WAN_TEMPLATE_PATH.exists():
-                return (
-                    None,
-                    "Falta workflows/wan22_i2v_api.json (expórtalo desde ComfyUI con 'Save (API Format)').",
-                )
 
             try:
                 if free_vram:
                     client.free_memory()
                 uploaded_name = client.upload_image(img_path)
-                wf, actual_seed = load_and_patch_wan_workflow(
-                    WAN_TEMPLATE_PATH,
-                    image_name=uploaded_name,
-                    positive=positive,
-                    negative=negative,
-                    width=int(width),
-                    height=int(height),
-                    length=int(length),
-                    fps=int(fps),
-                    steps=int(steps),
-                    cfg=float(cfg),
-                    seed=int(seed),
-                )
+                if WAN_TEMPLATE_PATH.exists():
+                    wf, actual_seed = load_and_patch_wan_workflow(
+                        WAN_TEMPLATE_PATH,
+                        image_name=uploaded_name,
+                        positive=positive,
+                        negative=negative,
+                        width=int(width),
+                        height=int(height),
+                        length=int(length),
+                        fps=int(fps),
+                        steps=int(steps),
+                        cfg=float(cfg),
+                        seed=int(seed),
+                    )
+                else:
+                    wf, actual_seed = build_wan_i2v_workflow(
+                        image_name=uploaded_name,
+                        positive=positive,
+                        negative=negative,
+                        width=int(width),
+                        height=int(height),
+                        length=int(length),
+                        fps=int(fps),
+                        steps=int(steps),
+                        cfg=float(cfg),
+                        shift=float(shift),
+                        seed=int(seed),
+                    )
                 results = client.run_workflow(wf)
                 for item in results:
                     if item["kind"] == "video":
                         suffix = Path(item["filename"]).suffix or ".mp4"
-                        out_path = Path(tempfile.gettempdir()) / f"rv_i2v_{actual_seed}{suffix}"
+                        out_path = OUTPUTS_DIR / f"rv_i2v_{int(time.time() * 1000)}_{actual_seed}{suffix}"
                         out_path.write_bytes(item["bytes"])
-                        return str(out_path), f"✅ Video generado (Seed {actual_seed})."
+                        return str(out_path), f"✅ Video generado (Seed {actual_seed}) — guardado en {out_path.name}"
                 return None, "ComfyUI terminó pero no devolvió ningún archivo de video."
             except Exception as exc:
                 return None, f"❌ Error en I2V: {exc}"
@@ -1376,6 +1385,7 @@ def build_ui(
                 i2v_fps,
                 i2v_steps,
                 i2v_cfg,
+                i2v_shift,
                 i2v_seed,
                 i2v_free_vram,
             ],

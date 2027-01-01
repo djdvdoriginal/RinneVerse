@@ -19,6 +19,8 @@ DEFAULT_COMFY_REPO = "https://github.com/comfyanonymous/ComfyUI.git"
 DEFAULT_CUSTOM_NODES = [
     "https://github.com/cubiq/ComfyUI_InstantID.git",
     "https://github.com/cubiq/ComfyUI_IPAdapter_plus.git",
+    "https://github.com/city96/ComfyUI-GGUF.git",
+    "https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git",
 ]
 
 

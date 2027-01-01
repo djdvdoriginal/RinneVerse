@@ -555,6 +555,138 @@ def build_sdxl_workflow(
     return wf, actual_seed
 
 
+def build_wan_i2v_workflow(
+    *,
+    image_name: str,
+    positive: str,
+    negative: str,
+    width: int = 480,
+    height: int = 704,
+    length: int = 33,
+    fps: int = 16,
+    steps: int = 6,
+    cfg: float = 1.0,
+    seed: int = -1,
+    shift: float = 5.0,
+    sampler_name: str = "euler",
+    scheduler: str = "simple",
+    high_unet: str = "wan22RemixT2VI2V_i2vHighV30-Q3_K_M.gguf",
+    low_unet: str = "wan22RemixT2VI2V_i2vLowV30-Q3_K_M.gguf",
+    clip_gguf: str = "umt5-xxl-encoder-Q4_K_M.gguf",
+    vae_name: str = "wan_2.1_vae.safetensors",
+    clip_vision_name: str = "clip_vision_h.safetensors",
+) -> tuple[dict[str, Any], int]:
+    """Construye el workflow API de Wan 2.2 Remix v3 I2V (High/Low GGUF) sin Set/Get nodes."""
+    actual_seed = resolve_seed(seed)
+    total_steps = max(2, int(steps))
+    split_step = max(1, total_steps // 2)
+    wf: dict[str, Any] = {}
+    node_id = 1
+
+    def add_node(class_type: str, inputs: dict[str, Any], title: str = "") -> str:
+        nonlocal node_id
+        nid = str(node_id)
+        node_id += 1
+        entry: dict[str, Any] = {"class_type": class_type, "inputs": inputs}
+        if title:
+            entry["_meta"] = {"title": title}
+        wf[nid] = entry
+        return nid
+
+    img_id = add_node("LoadImage", {"image": image_name}, title="Input Image")
+    high_id = add_node("UnetLoaderGGUF", {"unet_name": high_unet}, title="High Noise UNet (GGUF)")
+    low_id = add_node("UnetLoaderGGUF", {"unet_name": low_unet}, title="Low Noise UNet (GGUF)")
+    high_ms = add_node("ModelSamplingSD3", {"model": [high_id, 0], "shift": float(shift)}, title="High Shift")
+    low_ms = add_node("ModelSamplingSD3", {"model": [low_id, 0], "shift": float(shift)}, title="Low Shift")
+
+    clip_id = add_node("CLIPLoaderGGUF", {"clip_name": clip_gguf, "type": "wan"}, title="UMT5-XXL GGUF")
+    vae_id = add_node("VAELoader", {"vae_name": vae_name}, title="Wan VAE")
+    cv_loader = add_node("CLIPVisionLoader", {"clip_name": clip_vision_name}, title="CLIP Vision H")
+    cv_enc = add_node(
+        "CLIPVisionEncode",
+        {"clip_vision": [cv_loader, 0], "image": [img_id, 0], "crop": "center"},
+        title="CLIP Vision Encode",
+    )
+
+    pos_id = add_node("CLIPTextEncode", {"text": positive, "clip": [clip_id, 0]}, title="Positive Prompt")
+    neg_id = add_node("CLIPTextEncode", {"text": negative, "clip": [clip_id, 0]}, title="Negative Prompt")
+
+    i2v_id = add_node(
+        "WanImageToVideo",
+        {
+            "positive": [pos_id, 0],
+            "negative": [neg_id, 0],
+            "vae": [vae_id, 0],
+            "clip_vision_output": [cv_enc, 0],
+            "start_image": [img_id, 0],
+            "width": int(width),
+            "height": int(height),
+            "length": int(length),
+            "batch_size": 1,
+        },
+        title="WanImageToVideo",
+    )
+
+    ks_high = add_node(
+        "KSamplerAdvanced",
+        {
+            "model": [high_ms, 0],
+            "add_noise": "enable",
+            "noise_seed": actual_seed,
+            "steps": total_steps,
+            "cfg": float(cfg),
+            "sampler_name": sampler_name,
+            "scheduler": scheduler,
+            "positive": [i2v_id, 0],
+            "negative": [i2v_id, 1],
+            "latent_image": [i2v_id, 2],
+            "start_at_step": 0,
+            "end_at_step": split_step,
+            "return_with_leftover_noise": "enable",
+        },
+        title="KSampler High Noise",
+    )
+    ks_low = add_node(
+        "KSamplerAdvanced",
+        {
+            "model": [low_ms, 0],
+            "add_noise": "disable",
+            "noise_seed": actual_seed,
+            "steps": total_steps,
+            "cfg": float(cfg),
+            "sampler_name": sampler_name,
+            "scheduler": scheduler,
+            "positive": [i2v_id, 0],
+            "negative": [i2v_id, 1],
+            "latent_image": [ks_high, 0],
+            "start_at_step": split_step,
+            "end_at_step": 10000,
+            "return_with_leftover_noise": "disable",
+        },
+        title="KSampler Low Noise",
+    )
+
+    decode_id = add_node("VAEDecode", {"samples": [ks_low, 0], "vae": [vae_id, 0]}, title="VAE Decode")
+    add_node(
+        "VHS_VideoCombine",
+        {
+            "images": [decode_id, 0],
+            "frame_rate": int(fps),
+            "loop_count": 0,
+            "filename_prefix": "RinneVerse/wan_i2v",
+            "format": "video/h264-mp4",
+            "pix_fmt": "yuv420p",
+            "crf": 17,
+            "save_metadata": True,
+            "trim_to_audio": False,
+            "pingpong": False,
+            "save_output": False,
+        },
+        title="Video Combine",
+    )
+    return wf, actual_seed
+
+
 def load_and_patch_wan_workflow(
     template_path: str | Path,
     *,

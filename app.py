@@ -256,8 +256,37 @@ def scan_output_images(*dirs: str | Path) -> list[tuple[str, str]]:
     return [(str(p), p.name) for p in found]
 
 
+def load_output_records(folder: Path) -> list[dict[str, Any]]:
+    """Carga registros de galería desde outputs/ (incluye seed si viene en el nombre rv_*_<seed>.png)."""
+    records: list[dict[str, Any]] = []
+    for path_str, name in scan_output_images(folder):
+        seed_val: int | None = None
+        stem = Path(name).stem
+        parts = stem.split("_")
+        if len(parts) >= 3 and parts[0] == "rv" and parts[-1].isdigit():
+            seed_val = int(parts[-1])
+        records.append(
+            {
+                "path": path_str,
+                "seed": seed_val if seed_val is not None else -1,
+                "steps": "?",
+                "params": None,
+            }
+        )
+    return records
+
+
 def _format_gallery(records: list[dict[str, Any]]) -> list[tuple[str, str]]:
-    return [(r["path"], f"Seed {r['seed']} | {r['steps']}st") for r in records]
+    items: list[tuple[str, str]] = []
+    for r in records:
+        if r.get("seed", -1) != -1 and r.get("steps") != "?":
+            label = f"Seed {r['seed']} | {r['steps']}st"
+        elif r.get("seed", -1) != -1:
+            label = f"Seed {r['seed']}"
+        else:
+            label = Path(r["path"]).name
+        items.append((r["path"], label))
+    return items
 
 
 def build_ui(
@@ -266,6 +295,7 @@ def build_ui(
 ) -> gr.Blocks:
     client = ComfyClient(base_url=comfy_url, comfy_dir=comfy_dir)
     controller = LoopController()
+    controller.gallery_records = load_output_records(OUTPUTS_DIR)
 
     def get_status_banner() -> str:
         if client.is_alive():
@@ -515,12 +545,14 @@ def build_ui(
                         )
                         gallery = gr.Gallery(
                             label="Galería de imágenes generadas",
+                            value=_format_gallery(controller.gallery_records),
                             columns=3,
                             height=320,
                             object_fit="contain",
                             allow_preview=True,
                         )
                         with gr.Row():
+                            t2i_gal_refresh_btn = gr.Button("🔄 Actualizar")
                             use_seed_btn = gr.Button("📌 Usar esta Seed")
                             load_settings_btn = gr.Button("🔁 Cargar ajustes")
                             send_i2v_btn = gr.Button("➡️ Enviar a I2V", variant="primary")
@@ -1077,7 +1109,23 @@ def build_ui(
             if idx is None or idx >= len(controller.gallery_records):
                 return gr.update(), "Primero selecciona una imagen en la galería."
             seed_val = controller.gallery_records[idx]["seed"]
+            if seed_val is None or int(seed_val) < 0:
+                return gr.update(), "Esta imagen no tiene metadata de seed."
             return gr.update(value=seed_val), f"📌 Seed {seed_val} cargada."
+
+        def on_t2i_refresh_gallery() -> tuple[Any, str]:
+            controller.gallery_records = load_output_records(OUTPUTS_DIR)
+            controller.selected_index = None
+            return (
+                _format_gallery(controller.gallery_records),
+                f"🔄 {len(controller.gallery_records)} imagen(es) cargadas desde outputs/.",
+            )
+
+        t2i_gal_refresh_btn.click(
+            fn=on_t2i_refresh_gallery,
+            inputs=[],
+            outputs=[gallery, t2i_status],
+        )
 
         use_seed_btn.click(fn=on_use_seed, inputs=[], outputs=[seed_in, t2i_status])
 
@@ -1098,6 +1146,19 @@ def build_ui(
                 )
             rec = controller.gallery_records[idx]
             p = rec["params"]
+            if not p:
+                return (
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    "Esta imagen fue cargada de disco (sin ajustes guardados en sesión; usa 📌 Usar esta Seed).",
+                )
             return (
                 gr.update(value=p["positive"]),
                 gr.update(value=p["negative"]),
@@ -1306,6 +1367,20 @@ def build_ui(
             fn=run_download,
             inputs=[dl_model_id, dl_type, dl_token],
             outputs=[dl_status, main_ckpt_dd, stage1_ckpt_dd, *lora_dropdowns],
+        )
+
+        def on_app_load() -> tuple[Any, Any]:
+            controller.gallery_records = load_output_records(OUTPUTS_DIR)
+            controller.selected_index = None
+            items = scan_output_images(OUTPUTS_DIR)
+            gal_state["items"] = items
+            gal_state["selected_path"] = None
+            return _format_gallery(controller.gallery_records), items
+
+        demo.load(
+            fn=on_app_load,
+            inputs=[],
+            outputs=[gallery, gal_full],
         )
 
     return demo

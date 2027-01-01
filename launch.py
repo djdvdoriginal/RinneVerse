@@ -53,6 +53,9 @@ def ensure_custom_nodes(comfy_dir: Path, install_deps: bool = True) -> None:
             if req.exists():
                 print(f"📦 Instalando dependencias de {name}...", flush=True)
                 run_cmd([sys.executable, "-m", "pip", "install", "-r", str(req)])
+    if install_deps:
+        # Evita VersionError de sentencepiece/protobuf al cargar UMT5 GGUF en ComfyUI-GGUF.
+        run_cmd([sys.executable, "-m", "pip", "install", "--upgrade", "protobuf"])
 
 
 def setup_and_start_comfyui(

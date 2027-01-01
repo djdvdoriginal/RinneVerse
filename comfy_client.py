@@ -509,9 +509,9 @@ def build_sdxl_workflow(
         title="VAE Decode",
     )
     add_node(
-        "SaveImage",
-        {"filename_prefix": "RinneVerse/primer_frame", "images": [vae_decode_id, 0]},
-        title="Save Image",
+        "PreviewImage",
+        {"images": [vae_decode_id, 0]},
+        title="Preview Image (sin duplicar en ComfyUI/output)",
     )
     return wf, actual_seed
 

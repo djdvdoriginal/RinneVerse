@@ -559,7 +559,7 @@ def build_ui(
             # PESTAÑA 3: GALERÍA DEDICADA (OUTPUT)
             # ================================================================
             with gr.Tab("🗂️ Galería", id="tab_gallery"):
-                gr.Markdown("Todas las imágenes guardadas en `outputs/` y `ComfyUI/output/` (más recientes primero).")
+                gr.Markdown("Todas las imágenes guardadas en `outputs/` (más recientes primero).")
                 with gr.Row():
                     gal_refresh_btn = gr.Button("🔄 Actualizar galería")
                     gal_send_i2v_btn = gr.Button("➡️ Enviar seleccionada a I2V", variant="primary")
@@ -570,7 +570,7 @@ def build_ui(
                 )
                 gal_full = gr.Gallery(
                     label="Output completo",
-                    value=scan_output_images(OUTPUTS_DIR, Path(comfy_dir) / "output"),
+                    value=scan_output_images(OUTPUTS_DIR),
                     columns=4,
                     height=600,
                     object_fit="contain",
@@ -1190,12 +1190,12 @@ def build_ui(
 
         # ---- Galería dedicada (Output) ----
         gal_state: dict[str, Any] = {
-            "items": scan_output_images(OUTPUTS_DIR, Path(comfy_dir) / "output"),
+            "items": scan_output_images(OUTPUTS_DIR),
             "selected_path": None,
         }
 
         def refresh_dedicated_gallery() -> tuple[Any, str]:
-            items = scan_output_images(OUTPUTS_DIR, Path(comfy_dir) / "output")
+            items = scan_output_images(OUTPUTS_DIR)
             gal_state["items"] = items
             gal_state["selected_path"] = None
             return items, f"{len(items)} imagen(es) encontradas en output."

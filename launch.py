@@ -64,7 +64,7 @@ def setup_and_start_comfyui(
     comfy_port: int,
     install_deps: bool = True,
     vram_mode: str = "auto",
-    cache_none: bool = True,
+    cache_none: bool = False,
 ) -> subprocess.Popen | None:
     import requests
 
@@ -209,12 +209,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--cache-none",
         action="store_true",
-        help="(Activo por defecto) Desactiva la caché de RAM de ComfyUI para evitar OOM con Wan 2.2 en Colab T4.",
-    )
-    parser.add_argument(
-        "--keep-cache",
-        action="store_true",
-        help="Mantiene la caché de RAM de ComfyUI (útil en GPUs con más de 24 GB de RAM).",
+        help="Desactiva la caché de RAM de ComfyUI (útil en Colab T4 para Wan 2.2).",
     )
     parser.add_argument(
         "--no-browser",
@@ -231,20 +226,28 @@ def main() -> None:
     if auto_comfy and not args.skip_deps:
         ensure_rinneverse_deps()
 
+    comfy_proc: subprocess.Popen | None = None
     if auto_comfy:
-        setup_and_start_comfyui(
+        comfy_proc = setup_and_start_comfyui(
             comfy_dir=Path(args.comfy_dir),
             comfy_repo=args.comfy_repo,
             comfy_port=args.comfy_port,
             install_deps=not args.skip_deps,
             vram_mode=args.vram_mode,
-            cache_none=not args.keep_cache,
+            cache_none=args.cache_none,
         )
 
     import inspect
     from app import CUSTOM_CSS, CUSTOM_JS, build_ui
 
-    demo = build_ui(comfy_url=args.comfy_url, comfy_dir=args.comfy_dir)
+    demo = build_ui(
+        comfy_url=args.comfy_url,
+        comfy_dir=args.comfy_dir,
+        comfy_port=args.comfy_port,
+        vram_mode=args.vram_mode,
+        initial_cache_none=args.cache_none,
+        comfy_proc=comfy_proc,
+    )
     launch_kwargs = {
         "server_name": "0.0.0.0" if args.share else "127.0.0.1",
         "server_port": args.port,

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import random
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -362,14 +364,23 @@ def _format_gallery(records: list[dict[str, Any]]) -> list[tuple[str, str]]:
 def build_ui(
     comfy_url: str = "http://127.0.0.1:8188",
     comfy_dir: str | Path = "./ComfyUI",
+    comfy_port: int = 8188,
+    vram_mode: str = "auto",
+    initial_cache_none: bool = False,
+    comfy_proc: subprocess.Popen | None = None,
 ) -> gr.Blocks:
     client = ComfyClient(base_url=comfy_url, comfy_dir=comfy_dir)
     controller = LoopController()
     controller.gallery_records = load_output_records(OUTPUTS_DIR)
+    proc_state: dict[str, Any] = {
+        "proc": comfy_proc,
+        "cache_none": bool(initial_cache_none),
+    }
 
     def get_status_banner() -> str:
+        mode_tag = "🛡️ `--cache-none`" if proc_state["cache_none"] else "⚡ `caché activa`"
         if client.is_alive():
-            return f"🟢 **ComfyUI conectado:** `{client.base_url}`"
+            return f"🟢 **ComfyUI conectado:** `{client.base_url}` ({mode_tag})"
         return (
             f"🟡 **ComfyUI no detectado en** `{client.base_url}` — "
             "puedes probar toda la interfaz activando **Modo simulación (sin GPU)**."
@@ -400,7 +411,14 @@ def build_ui(
 
     with gr.Blocks(title="RinneVerse") as demo:
         gr.Markdown("# 🌀 RinneVerse\nEstudio creativo unificado — **T2I (SDXL)** → **I2V (Wan 2.2)** → **Descargador CivitAI**")
-        status_md = gr.Markdown(get_status_banner())
+        with gr.Row():
+            status_md = gr.Markdown(get_status_banner())
+            cache_none_chk = gr.Checkbox(
+                label="🛡️ --cache-none (ahorro RAM para Wan 2.2)",
+                value=bool(initial_cache_none),
+                scale=1,
+            )
+            restart_comfy_btn = gr.Button("🔄 Aplicar y reiniciar ComfyUI", scale=1)
 
         with gr.Tabs(selected="tab_t2i") as main_tabs:
             # ================================================================
@@ -1824,6 +1842,66 @@ def build_ui(
             fn=run_download,
             inputs=[dl_model_id, dl_type, dl_token],
             outputs=[dl_status, main_ckpt_dd, stage1_ckpt_dd, *lora_dropdowns],
+        )
+
+        def restart_comfy_with_mode(use_cache_none: bool) -> str:
+            comfy_path = Path(comfy_dir)
+            if not (comfy_path / "main.py").exists():
+                return f"⚠️ No se encontró `main.py` en `{comfy_path}`."
+
+            # Detiene el proceso anterior si existe
+            old_proc = proc_state.get("proc")
+            if old_proc is not None and old_proc.poll() is None:
+                old_proc.terminate()
+                try:
+                    old_proc.wait(timeout=8)
+                except Exception:
+                    old_proc.kill()
+                    try:
+                        old_proc.wait(timeout=4)
+                    except Exception:
+                        pass
+            else:
+                # Si ComfyUI estaba corriendo fuera de proc_state, pide liberar memoria
+                client.free_memory()
+
+            cmd = [
+                sys.executable,
+                "main.py",
+                "--listen",
+                "127.0.0.1",
+                "--port",
+                str(comfy_port),
+                "--preview-method",
+                "auto",
+                "--disable-pinned-memory",
+            ]
+            if vram_mode != "auto":
+                cmd.append(f"--{vram_mode}")
+            if use_cache_none:
+                cmd.append("--cache-none")
+
+            proc_state["cache_none"] = bool(use_cache_none)
+            proc_state["proc"] = subprocess.Popen(
+                cmd,
+                cwd=str(comfy_path),
+                stdout=sys.stdout,
+                stderr=sys.stderr,
+            )
+
+            # Espera a que vuelva a responder sin tumbar Gradio ni la celda de Colab
+            for _ in range(60):
+                if proc_state["proc"].poll() is not None:
+                    return "❌ ComfyUI se cerró al reiniciar. Revisa el log en la celda."
+                if client.is_alive(timeout=1.5):
+                    return get_status_banner()
+                time.sleep(1.5)
+            return "⚠️ ComfyUI tardó demasiado en responder tras reiniciar."
+
+        restart_comfy_btn.click(
+            fn=restart_comfy_with_mode,
+            inputs=[cache_none_chk],
+            outputs=[status_md],
         )
 
         def on_app_load() -> tuple[Any, Any]:

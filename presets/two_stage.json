@@ -10,7 +10,7 @@
   "default_model_url": "https://civitai.com/api/download/models/1920523?fileId=1821905",
   "default_model_source": "civitai",
   "default_model_requires_token": false,
-  "default_switch_step": 6,
+  "default_switch_step": 4,
   "smart_skip_checkpoints": true,
   "default_loras": [
     {

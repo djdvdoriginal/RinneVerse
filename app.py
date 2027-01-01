@@ -679,7 +679,8 @@ def build_ui(
                         )
                         with gr.Row():
                             i2v_dl_btn = gr.Button("📥 Descargar modelos Wan 2.2 (5 archivos)")
-                            i2v_gen_btn = gr.Button("🎬 Generar Video", variant="primary")
+                            i2v_gen_btn = gr.Button("🎬 Generar Video", variant="primary", visible=True)
+                            i2v_stop_btn = gr.Button("⏹️ Stop Video", variant="stop", visible=False)
                         i2v_status = gr.Textbox(
                             label="Estado I2V",
                             value="Listo — usa Wan 2.2 Remix v3 GGUF (High/Low). Envía una imagen desde T2I o Galería.",
@@ -1378,6 +1379,14 @@ def build_ui(
         )
 
         # ---- I2V (Wan 2.2) ----
+        i2v_stop_event = threading.Event()
+
+        def _i2v_btns_running() -> tuple[Any, Any]:
+            return gr.update(visible=False), gr.update(visible=True)
+
+        def _i2v_btns_idle() -> tuple[Any, Any]:
+            return gr.update(visible=True), gr.update(visible=False)
+
         def _fmt_mmss(seconds: float) -> str:
             sec = max(0, int(seconds))
             m, s = divmod(sec, 60)
@@ -1398,19 +1407,20 @@ def build_ui(
             free_vram: bool,
         ):
             if not img_path:
-                yield None, "Sube o envía una imagen de entrada primero."
+                yield None, "Sube o envía una imagen de entrada primero.", *_i2v_btns_idle()
                 return
             if not client.is_alive():
-                yield None, f"ComfyUI no está conectado en {client.base_url}."
+                yield None, f"ComfyUI no está conectado en {client.base_url}.", *_i2v_btns_idle()
                 return
 
+            i2v_stop_event.clear()
             try:
                 t_start = time.monotonic()
                 if free_vram:
-                    yield gr.update(), "🧹 Liberando VRAM de SDXL antes de cargar Wan 2.2..."
+                    yield gr.update(), "🧹 Liberando VRAM de SDXL antes de cargar Wan 2.2...", *_i2v_btns_running()
                     client.free_memory()
 
-                yield gr.update(), "📤 Subiendo imagen de entrada a ComfyUI..."
+                yield gr.update(), "📤 Subiendo imagen de entrada a ComfyUI...", *_i2v_btns_running()
                 uploaded_name = client.upload_image(img_path)
 
                 if WAN_TEMPLATE_PATH.exists():
@@ -1473,6 +1483,7 @@ def build_ui(
                         shared["results"] = client.run_workflow(
                             wf,
                             on_progress=_on_progress,
+                            stop_event=i2v_stop_event,
                         )
                     except Exception as exc:
                         shared["error"] = str(exc)
@@ -1501,12 +1512,18 @@ def build_ui(
                             f"🎬 {stage}\n"
                             f"⏱️ Transcurrido: {elapsed_str} | ⏳ ETA: calculando... | Seed: {actual_seed}"
                         )
-                    yield gr.update(), msg
+                    yield gr.update(), msg, *_i2v_btns_running()
                     time.sleep(0.5)
 
                 total_str = _fmt_mmss(time.monotonic() - t_start)
+                if i2v_stop_event.is_set():
+                    if free_vram:
+                        client.free_memory()
+                    yield gr.update(), f"⏹️ Video cancelado tras {total_str}.", *_i2v_btns_idle()
+                    return
+
                 if shared["error"]:
-                    yield None, f"❌ Error en I2V tras {total_str}: {shared['error']}"
+                    yield None, f"❌ Error en I2V tras {total_str}: {shared['error']}", *_i2v_btns_idle()
                     return
 
                 for item in shared["results"]:
@@ -1519,14 +1536,25 @@ def build_ui(
                         yield (
                             str(out_path),
                             f"✅ Video generado en {total_str} (Seed {actual_seed}) — guardado en {out_path.name} (RAM/VRAM liberada)",
+                            *_i2v_btns_idle(),
                         )
                         return
 
                 if free_vram:
                     client.free_memory()
-                yield None, f"ComfyUI terminó en {total_str} pero no devolvió ningún archivo de video."
+                yield None, f"ComfyUI terminó en {total_str} pero no devolvió ningún archivo de video.", *_i2v_btns_idle()
             except Exception as exc:
-                yield None, f"❌ Error en I2V: {exc}"
+                yield None, f"❌ Error en I2V: {exc}", *_i2v_btns_idle()
+
+        def on_i2v_stop() -> tuple[str, Any, Any]:
+            i2v_stop_event.set()
+            return ("⏹️ Cancelando generación de video...", *_i2v_btns_idle())
+
+        i2v_stop_btn.click(
+            fn=on_i2v_stop,
+            inputs=[],
+            outputs=[i2v_status, i2v_gen_btn, i2v_stop_btn],
+        )
 
         def download_wan_models(
             manual_token: str,
@@ -1602,7 +1630,7 @@ def build_ui(
                 i2v_seed,
                 i2v_free_vram,
             ],
-            outputs=[i2v_video_out, i2v_status],
+            outputs=[i2v_video_out, i2v_status, i2v_gen_btn, i2v_stop_btn],
         )
 
         def download_identity_models(progress: gr.Progress = gr.Progress()) -> str:

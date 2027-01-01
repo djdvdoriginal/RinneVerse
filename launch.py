@@ -58,6 +58,7 @@ def setup_and_start_comfyui(
     comfy_repo: str,
     comfy_port: int,
     install_deps: bool = True,
+    vram_mode: str = "auto",
 ) -> subprocess.Popen | None:
     import requests
 
@@ -94,19 +95,22 @@ def setup_and_start_comfyui(
         except Exception:
             pass
 
-    print("🚀 Arrancando ComfyUI en segundo plano (output en vivo)...", flush=True)
+    comfy_cmd = [
+        sys.executable,
+        "main.py",
+        "--listen",
+        "127.0.0.1",
+        "--port",
+        str(comfy_port),
+        "--preview-method",
+        "auto",
+    ]
+    if vram_mode != "auto":
+        comfy_cmd.append(f"--{vram_mode}")
+
+    print(f"🚀 Arrancando ComfyUI en segundo plano (vram: {vram_mode}, output en vivo)...", flush=True)
     proc = subprocess.Popen(
-        [
-            sys.executable,
-            "main.py",
-            "--listen",
-            "127.0.0.1",
-            "--port",
-            str(comfy_port),
-            "--lowvram",
-            "--preview-method",
-            "auto",
-        ],
+        comfy_cmd,
         cwd=str(comfy_dir),
         stdout=sys.stdout,
         stderr=sys.stderr,
@@ -187,6 +191,13 @@ def parse_args() -> argparse.Namespace:
         help="No ejecuta pip install automáticamente.",
     )
     parser.add_argument(
+        "--vram-mode",
+        type=str,
+        default="auto",
+        choices=["auto", "highvram", "normalvram", "lowvram"],
+        help="Modo de VRAM para ComfyUI (default: auto).",
+    )
+    parser.add_argument(
         "--no-browser",
         action="store_true",
         help="No abre el navegador automáticamente al arrancar en local.",
@@ -207,6 +218,7 @@ def main() -> None:
             comfy_repo=args.comfy_repo,
             comfy_port=args.comfy_port,
             install_deps=not args.skip_deps,
+            vram_mode=args.vram_mode,
         )
 
     import inspect

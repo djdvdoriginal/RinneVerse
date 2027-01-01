@@ -1,0 +1,15 @@
+{
+  "name": "anime",
+  "label": "Anime (Nova Anime XL IL v19.0)",
+  "default_model": "NovaAnimeILV190.safetensors",
+  "default_model_url": "https://civitai.com/api/download/models/2940478?fileId=2819621",
+  "default_model_source": "civitai",
+  "default_model_requires_token": false,
+  "default_loras": [],
+  "default_cfg_scale": 6.0,
+  "default_sampler": "dpmpp_2m_sde_gpu",
+  "default_scheduler": "karras",
+  "default_quality": "Speed (30 steps)",
+  "default_resolution": "3:4 — 896 × 1152 (Retrato SDXL)",
+  "default_prompt_negative": "worst quality, low quality, bad anatomy, bad hands, extra digits, fewer digits, blurry, watermark, signature, text, artist name"
+}

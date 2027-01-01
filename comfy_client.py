@@ -272,6 +272,11 @@ def build_sdxl_workflow(
     instantid_weight: float = 0.75,
     instantid_controlnet_weight: float = 0.35,
     faceid_weight: float = 0.60,
+    freeu_enabled: bool = False,
+    freeu_b1: float = 1.01,
+    freeu_b2: float = 1.02,
+    freeu_s1: float = 0.99,
+    freeu_s2: float = 0.95,
 ) -> tuple[dict[str, Any], int]:
     """Construye un grafo API de ComfyUI para SDXL (1 o 2 etapas, LoRAs, InstantID + FaceID opcional)."""
     actual_seed = resolve_seed(seed)
@@ -411,6 +416,20 @@ def build_sdxl_workflow(
 
     if face_img_ref is not None:
         main_model, main_pos, main_neg = apply_identity(main_model, main_pos, main_neg, face_img_ref)
+
+    if freeu_enabled:
+        freeu_id = add_node(
+            "FreeU_V2",
+            {
+                "model": main_model,
+                "b1": float(freeu_b1),
+                "b2": float(freeu_b2),
+                "s1": float(freeu_s1),
+                "s2": float(freeu_s2),
+            },
+            title="FreeU_V2",
+        )
+        main_model = [freeu_id, 0]
 
     if two_stage and stage1_checkpoint:
         split = max(1, min(int(switch_step), int(steps) - 1))

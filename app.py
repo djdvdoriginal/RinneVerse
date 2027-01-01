@@ -168,6 +168,11 @@ def _collect_params(
     instantid_w: float,
     instantid_cn_w: float,
     faceid_w: float,
+    freeu_enabled: bool,
+    freeu_b1: float,
+    freeu_b2: float,
+    freeu_s1: float,
+    freeu_s2: float,
     demo_mode: bool,
     *lora_args: Any,
 ) -> dict[str, Any]:
@@ -199,6 +204,11 @@ def _collect_params(
         "instantid_weight": float(instantid_w),
         "instantid_cn_weight": float(instantid_cn_w),
         "faceid_weight": float(faceid_w),
+        "freeu_enabled": bool(freeu_enabled),
+        "freeu_b1": float(freeu_b1),
+        "freeu_b2": float(freeu_b2),
+        "freeu_s1": float(freeu_s1),
+        "freeu_s2": float(freeu_s2),
         "demo_mode": bool(demo_mode),
         "loras": loras,
     }
@@ -392,6 +402,24 @@ def build_ui(
                                 value=0.60,
                             )
 
+                            gr.Markdown(
+                                '### ✨ FreeU_V2 '
+                                '<span title="FreeU_V2 ajusta cómo la U-Net balancea estructura y detalle fino en cada paso (sin usar VRAM extra). '
+                                'Valores suaves como 1.01 / 1.02 / 0.99 / 0.95 dan un toque extra de nitidez sin quemar la piel." '
+                                'style="display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;'
+                                'border-radius:50%;background:#3b82f6;color:#fff;font-size:12px;font-weight:bold;cursor:help;">?</span>'
+                            )
+                            freeu_enabled_chk = gr.Checkbox(
+                                label="Activar FreeU_V2",
+                                value=False,
+                            )
+                            with gr.Row():
+                                freeu_b1_sl = gr.Slider(label="B1", minimum=0.0, maximum=2.0, step=0.01, value=1.01)
+                                freeu_b2_sl = gr.Slider(label="B2", minimum=0.0, maximum=2.0, step=0.01, value=1.02)
+                            with gr.Row():
+                                freeu_s1_sl = gr.Slider(label="S1", minimum=0.0, maximum=2.0, step=0.01, value=0.99)
+                                freeu_s2_sl = gr.Slider(label="S2", minimum=0.0, maximum=2.0, step=0.01, value=0.95)
+
                             gr.Markdown("### 🧩 LoRAs (5 slots, peso -10.0 a 10.0)")
                             lora_checks: list[gr.Checkbox] = []
                             lora_dropdowns: list[gr.Dropdown] = []
@@ -555,6 +583,11 @@ def build_ui(
             instantid_w_sl,
             instantid_cn_sl,
             faceid_w_sl,
+            freeu_enabled_chk,
+            freeu_b1_sl,
+            freeu_b2_sl,
+            freeu_s1_sl,
+            freeu_s2_sl,
             demo_mode_chk,
             *lora_checks,
             *lora_dropdowns,
@@ -834,6 +867,11 @@ def build_ui(
                             instantid_weight=cfg_now["instantid_weight"],
                             instantid_controlnet_weight=cfg_now["instantid_cn_weight"],
                             faceid_weight=cfg_now["faceid_weight"],
+                            freeu_enabled=cfg_now["freeu_enabled"],
+                            freeu_b1=cfg_now["freeu_b1"],
+                            freeu_b2=cfg_now["freeu_b2"],
+                            freeu_s1=cfg_now["freeu_s1"],
+                            freeu_s2=cfg_now["freeu_s2"],
                         )
 
                         shared: dict[str, Any] = {

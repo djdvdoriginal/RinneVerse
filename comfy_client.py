@@ -55,10 +55,11 @@ class ComfyClient:
         except Exception as exc:
             return False, f"No se pudo liberar VRAM: {exc}"
 
-    def interrupt(self) -> bool:
+    def interrupt(self, prompt_id: str | None = None) -> bool:
         """Interrumpe la generación actual (usado por Skip y Stop)."""
         try:
-            r = requests.post(f"{self.base_url}/interrupt", timeout=5)
+            payload = {"prompt_id": prompt_id} if prompt_id else {}
+            r = requests.post(f"{self.base_url}/interrupt", json=payload, timeout=5)
             return r.status_code == 200
         except Exception:
             return False
@@ -150,26 +151,31 @@ class ComfyClient:
         prompt_id = self.queue_prompt(workflow)
         current_node = ""
         aborted = False
+        interrupt_sent = False
 
         if websocket is not None:
             ws = websocket.create_connection(self.ws_url, timeout=10)
-            ws.settimeout(0.5)
+            ws.settimeout(0.25)
             try:
                 while True:
-                    if (stop_event and stop_event.is_set()) or (skip_event and skip_event.is_set()):
-                        self.interrupt()
+                    if not interrupt_sent and (
+                        (stop_event and stop_event.is_set()) or (skip_event and skip_event.is_set())
+                    ):
+                        self.interrupt(prompt_id)
+                        interrupt_sent = True
                         aborted = True
-                        break
                     try:
                         msg = ws.recv()
                     except websocket.WebSocketTimeoutException:
+                        if interrupt_sent:
+                            break
                         continue
                     except Exception:
                         break
 
                     if isinstance(msg, bytes):
                         # Encabezado binario de ComfyUI: 4 bytes tipo + 4 bytes formato de imagen
-                        if on_preview and len(msg) > 8:
+                        if on_preview and not interrupt_sent and len(msg) > 8:
                             event_type = int.from_bytes(msg[0:4], "big")
                             if event_type == 1:  # PREVIEW_IMAGE
                                 try:
@@ -187,7 +193,11 @@ class ComfyClient:
                     msg_type = data.get("type")
                     payload = data.get("data", {})
 
-                    if msg_type == "executing":
+                    if msg_type == "execution_interrupted":
+                        if payload.get("prompt_id") == prompt_id:
+                            aborted = True
+                            break
+                    elif msg_type == "executing":
                         if payload.get("prompt_id") == prompt_id:
                             node = payload.get("node")
                             if node is None:
@@ -213,7 +223,7 @@ class ComfyClient:
             # Respaldo sin websocket-client: polling a /history
             while True:
                 if (stop_event and stop_event.is_set()) or (skip_event and skip_event.is_set()):
-                    self.interrupt()
+                    self.interrupt(prompt_id)
                     aborted = True
                     break
                 hist = self.get_history(prompt_id)

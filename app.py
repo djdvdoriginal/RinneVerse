@@ -1188,8 +1188,9 @@ def build_ui(
         )
 
         def on_skip() -> str:
+            # Solo marca skip_event: el worker envía POST /interrupt con el prompt_id exacto
+            # una sola vez, evitando el doble interrupt que interrumpía la siguiente imagen.
             controller.skip()
-            client.interrupt()
             return "⏭️ Saltando imagen actual..."
 
         def on_pause_toggle() -> tuple[str, Any]:

@@ -15,6 +15,15 @@ python launch.py
 
 ## Uso en Google Colab (GPU T4)
 ```python
+import os
+from google.colab import userdata
+
+# Pasa tu secreto CIVITAI_TOKEN al proceso de launch.py
+try:
+    os.environ["CIVITAI_TOKEN"] = userdata.get("CIVITAI_TOKEN") or ""
+except Exception:
+    pass
+
 !git clone https://github.com/djdvdoriginal/RinneVerse.git /content/RinneVerse
 %cd /content/RinneVerse
 !python launch.py --share

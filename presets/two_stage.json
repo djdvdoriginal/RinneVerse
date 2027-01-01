@@ -3,9 +3,15 @@
   "label": "2 Etapas (Anime → Realistic)",
   "default_two_stage": true,
   "default_stage1_model": "NovaAnimeILV190.safetensors",
+  "default_stage1_model_url": "https://civitai.com/api/download/models/2940478?fileId=2819621",
+  "default_stage1_model_source": "civitai",
+  "default_stage1_model_requires_token": false,
   "default_model": "epiCRealismXL-CrystalClear.safetensors",
+  "default_model_url": "https://civitai.com/api/download/models/1920523?fileId=1821905",
+  "default_model_source": "civitai",
+  "default_model_requires_token": false,
   "default_switch_step": 6,
-  "skip_checkpoint_download": true,
+  "smart_skip_checkpoints": true,
   "default_loras": [
     {
       "enabled": true,

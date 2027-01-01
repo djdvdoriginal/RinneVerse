@@ -893,22 +893,41 @@ def build_ui(
             logs: list[str] = []
             civitai_token = resolve_civitai_token(manual_token or None)
 
-            # 1. Checkpoint principal (se omite si el preset solo baja LoRAs o si ya existe)
-            ckpt_name = p.get("default_model", "")
-            ckpt_url = p.get("default_model_url", "")
-            ckpt_source = p.get("default_model_source", "")
-            ckpt_needs_token = bool(p.get("default_model_requires_token", False))
-            if p.get("skip_checkpoint_download"):
-                logs.append("⏭️ Checkpoints omitidos por este preset (solo descarga el LoRA).")
-            elif ckpt_name and ckpt_url:
-                dest = get_models_folder(comfy_dir, "Checkpoint") / ckpt_name
-                if dest.exists() and dest.stat().st_size > 1_000_000:
-                    logs.append(f"⏭️ Checkpoint ya existe: {ckpt_name}")
-                elif ckpt_needs_token and not civitai_token:
-                    logs.append(
-                        f"⚠️ Falta CIVITAI_TOKEN para bajar {ckpt_name} (agrégalo en Secretos de Colab o en la pestaña Descargador CivitAI)."
+            # 1. Checkpoint(s): en 2 etapas detecta si ya hay un modelo Illustrious y uno SDXL realista
+            ckpt_folder = get_models_folder(comfy_dir, "Checkpoint")
+            existing_ckpts = [
+                f for f in ckpt_folder.rglob("*")
+                if f.is_file() and f.suffix.lower() in {".safetensors", ".ckpt"} and f.stat().st_size > 1_000_000
+            ]
+            illustrious_keywords = ("illustrious", "nova", "janku", "hassaku", "noob", "anime", "pony")
+            realistic_keywords = ("epicrealism", "juggernaut", "realvis", "cyberrealistic", "realistic", "stockphoto", "biglove")
+
+            has_illustrious = any(any(k in f.name.lower() for k in illustrious_keywords) for f in existing_ckpts)
+            has_realistic = any(any(k in f.name.lower() for k in realistic_keywords) for f in existing_ckpts)
+
+            if p.get("smart_skip_checkpoints"):
+                s1_name = p.get("default_stage1_model", "")
+                s1_url = p.get("default_stage1_model_url", "")
+                s1_src = p.get("default_stage1_model_source", "")
+                if has_illustrious:
+                    logs.append("⏭️ Ya hay un modelo Illustrious/Anime descargado — se omite Etapa 1.")
+                elif s1_name and s1_url:
+                    dest = ckpt_folder / s1_name
+                    ok, msg, _ = download_direct_url(
+                        s1_url,
+                        dest,
+                        token=civitai_token if (s1_src == "civitai" and civitai_token) else None,
+                        progress_cb=lambda ratio, text: progress(ratio, desc=text),
                     )
-                else:
+                    logs.append(msg)
+
+                ckpt_name = p.get("default_model", "")
+                ckpt_url = p.get("default_model_url", "")
+                ckpt_source = p.get("default_model_source", "")
+                if has_realistic:
+                    logs.append("⏭️ Ya hay un modelo SDXL realista descargado — se omite Etapa 2.")
+                elif ckpt_name and ckpt_url:
+                    dest = ckpt_folder / ckpt_name
                     ok, msg, _ = download_direct_url(
                         ckpt_url,
                         dest,
@@ -916,6 +935,27 @@ def build_ui(
                         progress_cb=lambda ratio, text: progress(ratio, desc=text),
                     )
                     logs.append(msg)
+            else:
+                ckpt_name = p.get("default_model", "")
+                ckpt_url = p.get("default_model_url", "")
+                ckpt_source = p.get("default_model_source", "")
+                ckpt_needs_token = bool(p.get("default_model_requires_token", False))
+                if ckpt_name and ckpt_url:
+                    dest = ckpt_folder / ckpt_name
+                    if dest.exists() and dest.stat().st_size > 1_000_000:
+                        logs.append(f"⏭️ Checkpoint ya existe: {ckpt_name}")
+                    elif ckpt_needs_token and not civitai_token:
+                        logs.append(
+                            f"⚠️ Falta CIVITAI_TOKEN para bajar {ckpt_name} (agrégalo en Secretos de Colab o en la pestaña Descargador CivitAI)."
+                        )
+                    else:
+                        ok, msg, _ = download_direct_url(
+                            ckpt_url,
+                            dest,
+                            token=civitai_token if (ckpt_source == "civitai" and civitai_token) else None,
+                            progress_cb=lambda ratio, text: progress(ratio, desc=text),
+                        )
+                        logs.append(msg)
 
             # 2. LoRAs por defecto (ej. Hugging Face sin token)
             for linfo in p.get("default_loras", []):

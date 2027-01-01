@@ -1,0 +1,1157 @@
+"""Interfaz Gradio unificada de RinneVerse (Primer Frame SDXL + I2V Wan 2.2 + Descargador CivitAI)."""
+
+from __future__ import annotations
+
+import json
+import os
+import random
+import tempfile
+import threading
+import time
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+import gradio as gr
+from PIL import Image, ImageDraw
+
+from comfy_client import (
+    ComfyClient,
+    build_sdxl_workflow,
+    load_and_patch_wan_workflow,
+    resolve_seed,
+)
+from downloader import (
+    download_direct_url,
+    download_from_civitai,
+    get_models_folder,
+    resolve_civitai_token,
+)
+
+QUALITY_PRESETS: dict[str, int] = {
+    "Faster (17 steps)": 17,
+    "Speed (30 steps)": 30,
+    "Quality (60 steps)": 60,
+}
+
+RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
+    "1:1 — 1024 × 1024 (Cuadrada)": (1024, 1024),
+    "9:16 — 720 × 1280 (Vertical / Móvil)": (720, 1280),
+    "4:7 — 768 × 1344 (Vertical SDXL)": (768, 1344),
+    "2:3 — 832 × 1216 (Vertical SDXL)": (832, 1216),
+    "3:4 — 896 × 1152 (Retrato SDXL)": (896, 1152),
+    "4:5 — 896 × 1088 (Instagram)": (896, 1088),
+    "5:4 — 1088 × 896 (Horizontal suave)": (1088, 896),
+    "4:3 — 1152 × 896 (Clásica)": (1152, 896),
+    "3:2 — 1216 × 832 (Horizontal SDXL)": (1216, 832),
+    "7:4 — 1344 × 768 (Panorámica SDXL)": (1344, 768),
+    "16:9 — 1280 × 720 (Panorámica HD)": (1280, 720),
+    "21:9 — 1536 × 640 (Ultrawide)": (1536, 640),
+    "9:21 — 640 × 1536 (Ultra vertical)": (640, 1536),
+    "480 × 704 (Vertical I2V T4)": (480, 704),
+    "704 × 480 (Horizontal I2V T4)": (704, 480),
+}
+
+SAMPLERS = ["dpmpp_2m", "dpmpp_2m_sde", "dpmpp_2m_sde_gpu", "euler", "euler_ancestral", "ddim"]
+SCHEDULERS = ["karras", "normal", "simple", "exponential", "sgm_uniform"]
+NUM_LORA_SLOTS = 5
+WORKFLOWS_DIR = Path(__file__).resolve().parent / "workflows"
+PRESETS_DIR = Path(__file__).resolve().parent / "presets"
+WAN_TEMPLATE_PATH = WORKFLOWS_DIR / "wan22_i2v_api.json"
+OUTPUTS_DIR = Path(__file__).resolve().parent / "outputs"
+OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def load_presets() -> dict[str, dict[str, Any]]:
+    presets: dict[str, dict[str, Any]] = {}
+    if not PRESETS_DIR.exists():
+        return presets
+    for p in sorted(PRESETS_DIR.glob("*.json")):
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            key = data.get("label") or data.get("name") or p.stem
+            presets[key] = data
+        except Exception:
+            pass
+    return presets
+
+
+class LoopController:
+    """Controla el bucle continuo (Generar / Skip / Pause / Stop) y conserva los últimos ajustes."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.stop_event = threading.Event()
+        self.skip_event = threading.Event()
+        self.pause_event = threading.Event()
+        self.is_running = False
+        self.latest_params: dict[str, Any] = {}
+        self.gallery_records: list[dict[str, Any]] = []
+        self.selected_index: int | None = None
+
+    def update_params(self, params: dict[str, Any]) -> None:
+        with self.lock:
+            self.latest_params = dict(params)
+
+    def get_params(self) -> dict[str, Any]:
+        with self.lock:
+            return dict(self.latest_params)
+
+    def start(self, params: dict[str, Any]) -> None:
+        with self.lock:
+            self.stop_event.clear()
+            self.skip_event.clear()
+            self.pause_event.clear()
+            self.is_running = True
+            self.latest_params = dict(params)
+
+    def stop(self) -> None:
+        self.stop_event.set()
+        self.pause_event.clear()
+
+    def skip(self) -> None:
+        self.skip_event.set()
+
+    def toggle_pause(self) -> bool:
+        if self.pause_event.is_set():
+            self.pause_event.clear()
+            return False
+        self.pause_event.set()
+        return True
+
+
+def _make_demo_frame(
+    seed: int,
+    step: int,
+    total_steps: int,
+    stage_label: str,
+    width: int,
+    height: int,
+    prompt: str,
+) -> Image.Image:
+    """Genera una imagen de vista previa en modo simulación (sin GPU)."""
+    rng = random.Random(seed)
+    base_color = (rng.randint(35, 110), rng.randint(35, 110), rng.randint(55, 130))
+    ratio = max(0.05, min(step / max(total_steps, 1), 1.0))
+    accent = (
+        int(base_color[0] + 110 * ratio),
+        int(base_color[1] + 95 * ratio),
+        int(base_color[2] + 120 * ratio),
+    )
+    img = Image.new("RGB", (min(width, 640), min(height, 640)), base_color)
+    draw = ImageDraw.Draw(img)
+    w, h = img.size
+    radius = int(min(w, h) * (0.15 + 0.25 * ratio))
+    cx, cy = w // 2, h // 2
+    draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=accent)
+    draw.rectangle((12, h - 76, w - 12, h - 12), fill=(15, 15, 25))
+    short_prompt = (prompt or "(sin prompt)")[:48]
+    draw.text((22, h - 66), f"[DEMO] {stage_label} | Step {step}/{total_steps}", fill=(240, 240, 255))
+    draw.text((22, h - 46), f"Seed: {seed} | {short_prompt}", fill=(195, 205, 230))
+    return img
+
+
+def _collect_params(
+    positive: str,
+    negative: str,
+    main_ckpt: str,
+    resolution_label: str,
+    quality_label: str,
+    face_image: str | None,
+    two_stage: bool,
+    stage1_ckpt: str,
+    switch_step: int,
+    seed: int,
+    cfg: float,
+    sampler: str,
+    scheduler: str,
+    instantid_w: float,
+    instantid_cn_w: float,
+    faceid_w: float,
+    demo_mode: bool,
+    *lora_args: Any,
+) -> dict[str, Any]:
+    loras: list[tuple[bool, str, float]] = []
+    for i in range(NUM_LORA_SLOTS):
+        enabled = bool(lora_args[i])
+        name = str(lora_args[NUM_LORA_SLOTS + i] or "")
+        weight = float(lora_args[2 * NUM_LORA_SLOTS + i] or 0.0)
+        loras.append((enabled, name, weight))
+
+    width, height = RESOLUTION_PRESETS.get(resolution_label, (832, 1216))
+    steps = QUALITY_PRESETS.get(quality_label, 30)
+    return {
+        "positive": positive,
+        "negative": negative,
+        "main_checkpoint": main_ckpt,
+        "width": width,
+        "height": height,
+        "quality_label": quality_label,
+        "steps": steps,
+        "face_image": face_image,
+        "two_stage": bool(two_stage),
+        "stage1_checkpoint": stage1_ckpt,
+        "switch_step": int(switch_step),
+        "seed": int(seed) if seed is not None else -1,
+        "cfg": float(cfg),
+        "sampler": sampler,
+        "scheduler": scheduler,
+        "instantid_weight": float(instantid_w),
+        "instantid_cn_weight": float(instantid_cn_w),
+        "faceid_weight": float(faceid_w),
+        "demo_mode": bool(demo_mode),
+        "loras": loras,
+    }
+
+
+def _save_output_image(img: Image.Image, seed: int) -> str:
+    path = OUTPUTS_DIR / f"rv_{int(time.time() * 1000)}_{seed}.png"
+    img.save(path)
+    return str(path)
+
+
+def _format_gallery(records: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    return [(r["path"], f"Seed {r['seed']} | {r['steps']}st") for r in records]
+
+
+def build_ui(
+    comfy_url: str = "http://127.0.0.1:8188",
+    comfy_dir: str | Path = "./ComfyUI",
+) -> gr.Blocks:
+    client = ComfyClient(base_url=comfy_url, comfy_dir=comfy_dir)
+    controller = LoopController()
+
+    def get_status_banner() -> str:
+        if client.is_alive():
+            return f"🟢 **ComfyUI conectado:** `{client.base_url}`"
+        return (
+            f"🟡 **ComfyUI no detectado en** `{client.base_url}` — "
+            "puedes probar toda la interfaz activando **Modo simulación (sin GPU)**."
+        )
+
+    def get_model_choices() -> tuple[list[str], list[str]]:
+        ckpts = client.list_checkpoints() or ["(Ninguno detectado)"]
+        loras = ["(Ninguno)"] + client.list_loras()
+        return ckpts, loras
+
+    init_ckpts, init_loras = get_model_choices()
+    init_alive = client.is_alive()
+    presets = load_presets()
+    preset_labels = list(presets.keys())
+    default_preset_label = preset_labels[0] if preset_labels else None
+    default_preset = presets.get(default_preset_label, {}) if default_preset_label else {}
+    default_ckpt = default_preset.get("default_model", init_ckpts[0])
+    if default_ckpt not in init_ckpts:
+        init_ckpts = [default_ckpt] + init_ckpts
+    default_lora_list = default_preset.get("default_loras", [])
+    for dl in default_lora_list:
+        lname = dl.get("name", "")
+        if lname and lname not in init_loras:
+            init_loras.append(lname)
+
+    with gr.Blocks(title="RinneVerse") as demo:
+        gr.Markdown("# 🌀 RinneVerse\nEstudio creativo unificado — **Primer Frame (SDXL)** → **I2V (Wan 2.2)** → **Descargador CivitAI**")
+        status_md = gr.Markdown(get_status_banner())
+
+        with gr.Tabs(selected="tab_t2i") as main_tabs:
+            # ================================================================
+            # PESTAÑA 1: PRIMER FRAME (SDXL)
+            # ================================================================
+            with gr.Tab("🖼️ Primer Frame (SDXL)", id="tab_t2i"):
+                with gr.Row():
+                    with gr.Column(scale=5):
+                        with gr.Row():
+                            preset_dd = gr.Dropdown(
+                                label="Preset rápido",
+                                choices=preset_labels,
+                                value=default_preset_label,
+                                scale=3,
+                            )
+                            download_preset_btn = gr.Button(
+                                "📥 Descargar preset",
+                                scale=2,
+                            )
+
+                        positive_in = gr.Textbox(
+                            label="Prompt positivo",
+                            placeholder="Ej: a person writing at a wooden desk, looking down at a notebook, cinematic lighting...",
+                            lines=3,
+                        )
+                        negative_in = gr.Textbox(
+                            label="Prompt negativo",
+                            value=default_preset.get(
+                                "default_prompt_negative",
+                                "lowres, bad anatomy, bad hands, blurry, worst quality, low quality, deformed",
+                            ),
+                            lines=2,
+                        )
+
+                        with gr.Row():
+                            main_ckpt_dd = gr.Dropdown(
+                                label="Checkpoint SDXL (Principal / Etapa 2)",
+                                choices=init_ckpts,
+                                value=default_ckpt,
+                                allow_custom_value=True,
+                                scale=4,
+                            )
+                            refresh_models_btn = gr.Button("🔄", scale=1, min_width=44)
+
+                        with gr.Row():
+                            resolution_dd = gr.Dropdown(
+                                label="Resolución",
+                                choices=list(RESOLUTION_PRESETS.keys()),
+                                value=default_preset.get(
+                                    "default_resolution",
+                                    "2:3 — 832 × 1216 (Vertical SDXL)",
+                                ),
+                            )
+                            quality_radio = gr.Radio(
+                                label="Calidad (Steps)",
+                                choices=list(QUALITY_PRESETS.keys()),
+                                value=default_preset.get("default_quality", "Speed (30 steps)"),
+                            )
+
+                        face_image_in = gr.Image(
+                            label="Foto de rostro (opcional — activa InstantID + FaceID Plus v2)",
+                            type="filepath",
+                            height=220,
+                        )
+
+                        demo_mode_chk = gr.Checkbox(
+                            label="Modo simulación (sin GPU, para probar la UI en local)",
+                            value=not init_alive,
+                        )
+
+                        with gr.Accordion("⚙️ Avanzado (2 etapas, LoRAs, Seed, Identidad)", open=False):
+                            gr.Markdown("### 🔀 Generación en 2 etapas (Pose/Concepto → Realista)")
+                            two_stage_chk = gr.Checkbox(
+                                label="Activar modo 2 etapas (ej. Illustrious → SDXL Realista)",
+                                value=False,
+                            )
+                            stage1_ckpt_dd = gr.Dropdown(
+                                label="Checkpoint Etapa 1 (Concepto / Pose)",
+                                choices=init_ckpts,
+                                value=init_ckpts[0],
+                                allow_custom_value=True,
+                            )
+                            switch_step_sl = gr.Slider(
+                                label="Paso de cambio (Etapa 1 → Etapa 2)",
+                                minimum=1,
+                                maximum=29,
+                                step=1,
+                                value=10,
+                            )
+
+                            gr.Markdown("### 🎨 Sampler & Seed")
+                            with gr.Row():
+                                seed_in = gr.Number(
+                                    label="Seed (-1 = aleatoria)",
+                                    value=-1,
+                                    precision=0,
+                                )
+                                cfg_sl = gr.Slider(
+                                    label="CFG",
+                                    minimum=1.0,
+                                    maximum=15.0,
+                                    step=0.5,
+                                    value=float(default_preset.get("default_cfg_scale", 6.0)),
+                                )
+                            with gr.Row():
+                                sampler_dd = gr.Dropdown(
+                                    label="Sampler",
+                                    choices=SAMPLERS,
+                                    value=default_preset.get("default_sampler", "dpmpp_2m"),
+                                )
+                                scheduler_dd = gr.Dropdown(
+                                    label="Scheduler",
+                                    choices=SCHEDULERS,
+                                    value=default_preset.get("default_scheduler", "karras"),
+                                )
+
+                            gr.Markdown("### 👤 Pesos de Identidad (solo si subes foto de rostro)")
+                            instantid_w_sl = gr.Slider(
+                                label="Peso InstantID",
+                                minimum=0.0,
+                                maximum=1.5,
+                                step=0.05,
+                                value=0.75,
+                            )
+                            instantid_cn_sl = gr.Slider(
+                                label="Peso ControlNet InstantID (bajo = el prompt gira la cabeza libremente)",
+                                minimum=0.0,
+                                maximum=1.5,
+                                step=0.05,
+                                value=0.35,
+                            )
+                            faceid_w_sl = gr.Slider(
+                                label="Peso FaceID Plus v2",
+                                minimum=0.0,
+                                maximum=1.5,
+                                step=0.05,
+                                value=0.60,
+                            )
+
+                            gr.Markdown("### 🧩 LoRAs (5 slots, peso -10.0 a 10.0)")
+                            lora_checks: list[gr.Checkbox] = []
+                            lora_dropdowns: list[gr.Dropdown] = []
+                            lora_weights: list[gr.Slider] = []
+                            for idx in range(NUM_LORA_SLOTS):
+                                preset_lora = (
+                                    default_lora_list[idx] if idx < len(default_lora_list) else {}
+                                )
+                                with gr.Row():
+                                    chk = gr.Checkbox(
+                                        label=f"LoRA {idx + 1}",
+                                        value=bool(preset_lora.get("enabled", False)),
+                                        scale=1,
+                                        min_width=80,
+                                    )
+                                    dd = gr.Dropdown(
+                                        label=f"Archivo {idx + 1}",
+                                        choices=init_loras,
+                                        value=preset_lora.get("name", "(Ninguno)"),
+                                        allow_custom_value=True,
+                                        scale=4,
+                                    )
+                                    wt = gr.Slider(
+                                        label="Peso",
+                                        minimum=-10.0,
+                                        maximum=10.0,
+                                        step=0.05,
+                                        value=float(preset_lora.get("weight", 0.8)),
+                                        scale=2,
+                                    )
+                                    lora_checks.append(chk)
+                                    lora_dropdowns.append(dd)
+                                    lora_weights.append(wt)
+
+                    with gr.Column(scale=5):
+                        with gr.Row():
+                            gen_btn = gr.Button("▶️ Generar (Continuo)", variant="primary")
+                            skip_btn = gr.Button("⏭️ Skip")
+                            pause_btn = gr.Button("⏸️ Pause")
+                            stop_btn = gr.Button("⏹️ Stop", variant="stop")
+
+                        t2i_status = gr.Textbox(
+                            label="Estado / Step en vivo",
+                            value="Listo. Presiona ▶️ Generar para iniciar el bucle continuo.",
+                            interactive=False,
+                        )
+                        preview_img = gr.Image(
+                            label="Preview en vivo",
+                            type="pil",
+                            height=360,
+                            interactive=False,
+                        )
+                        gallery = gr.Gallery(
+                            label="Galería de imágenes generadas",
+                            columns=3,
+                            height=320,
+                            object_fit="contain",
+                            allow_preview=True,
+                        )
+                        with gr.Row():
+                            use_seed_btn = gr.Button("📌 Usar esta Seed")
+                            load_settings_btn = gr.Button("🔁 Cargar ajustes")
+                            send_i2v_btn = gr.Button("➡️ Enviar a I2V", variant="primary")
+                        selected_info = gr.Textbox(
+                            label="Imagen seleccionada",
+                            value="Haz clic en una imagen de la galería para seleccionarla.",
+                            interactive=False,
+                        )
+
+            # ================================================================
+            # PESTAÑA 2: I2V (WAN 2.2)
+            # ================================================================
+            with gr.Tab("🎬 I2V (Wan 2.2)", id="tab_i2v"):
+                with gr.Row():
+                    with gr.Column(scale=5):
+                        i2v_image_in = gr.Image(
+                            label="Imagen de entrada (puedes enviarla desde Primer Frame)",
+                            type="filepath",
+                            height=300,
+                        )
+                        i2v_positive = gr.Textbox(
+                            label="Prompt positivo (movimiento y escena)",
+                            value="A woman walking towards the viewer",
+                            lines=3,
+                        )
+                        i2v_negative = gr.Textbox(
+                            label="Prompt negativo",
+                            value="worst quality, low quality, static, blurry, deformed, ugly, extra fingers",
+                            lines=2,
+                        )
+                        with gr.Row():
+                            i2v_width = gr.Number(label="Width", value=480, precision=0)
+                            i2v_height = gr.Number(label="Height", value=704, precision=0)
+                            i2v_length = gr.Number(label="Frames (33≈2s, 81≈5s)", value=33, precision=0)
+                            i2v_fps = gr.Number(label="FPS", value=16, precision=0)
+                        with gr.Row():
+                            i2v_steps = gr.Number(label="Steps", value=6, precision=0)
+                            i2v_cfg = gr.Number(label="CFG", value=1.0)
+                            i2v_seed = gr.Number(label="Seed (-1 = aleatoria)", value=-1, precision=0)
+                        i2v_free_vram = gr.Checkbox(
+                            label="Liberar VRAM de SDXL antes de generar (recomendado en Colab T4)",
+                            value=True,
+                        )
+                        i2v_gen_btn = gr.Button("🎬 Generar Video", variant="primary")
+                        i2v_status = gr.Textbox(
+                            label="Estado I2V",
+                            value=(
+                                "Plantilla API lista."
+                                if WAN_TEMPLATE_PATH.exists()
+                                else "Nota: exporta tu Wan2.2_Remix_v3_I2V_T4_GGUF en formato API a workflows/wan22_i2v_api.json."
+                            ),
+                            interactive=False,
+                        )
+                    with gr.Column(scale=5):
+                        i2v_video_out = gr.Video(label="Video generado")
+
+            # ================================================================
+            # PESTAÑA 3: DESCARGADOR CIVITAI
+            # ================================================================
+            with gr.Tab("📥 Descargador CivitAI", id="tab_dl"):
+                gr.Markdown(
+                    "Descarga checkpoints o LoRAs directamente desde **CivitAI** hacia **ComfyUI/models** "
+                    "sin detener el servidor ni cerrar la interfaz."
+                )
+                gr.Markdown("**Descargas rápidas recomendadas (SFW, directo de CivitAI):**")
+                with gr.Row():
+                    quick_jugg_btn = gr.Button("📸 Juggernaut XL v9 (348913)")
+                    quick_realvis_btn = gr.Button("📷 RealVisXL V5.0 (789646)")
+                    quick_illus_btn = gr.Button("🎨 Illustrious XL v2.0 (1684946)")
+                dl_model_id = gr.Textbox(label="ID de versión de modelo en CivitAI", placeholder="Ej: 992513")
+                dl_type = gr.Radio(
+                    label="Tipo",
+                    choices=["Checkpoint", "Lora"],
+                    value="Lora",
+                )
+                dl_token = gr.Textbox(
+                    label="CIVITAI_TOKEN (opcional si ya está en Secretos de Colab o variable de entorno)",
+                    type="password",
+                    placeholder="Se detecta automáticamente en Colab...",
+                )
+                dl_btn = gr.Button("📥 Descargar", variant="primary")
+                dl_status = gr.Textbox(label="Progreso / Resultado", interactive=False, lines=3)
+
+        # ====================================================================
+        # EVENTOS Y LÓGICA
+        # ====================================================================
+        t2i_param_inputs = [
+            positive_in,
+            negative_in,
+            main_ckpt_dd,
+            resolution_dd,
+            quality_radio,
+            face_image_in,
+            two_stage_chk,
+            stage1_ckpt_dd,
+            switch_step_sl,
+            seed_in,
+            cfg_sl,
+            sampler_dd,
+            scheduler_dd,
+            instantid_w_sl,
+            instantid_cn_sl,
+            faceid_w_sl,
+            demo_mode_chk,
+            *lora_checks,
+            *lora_dropdowns,
+            *lora_weights,
+        ]
+
+        def sync_live_params(*args: Any) -> None:
+            controller.update_params(_collect_params(*args))
+
+        for comp in t2i_param_inputs:
+            if hasattr(comp, "change"):
+                comp.change(fn=sync_live_params, inputs=t2i_param_inputs, outputs=[])
+
+        def on_quality_change(quality_label: str, current_switch: int) -> Any:
+            total = QUALITY_PRESETS.get(quality_label, 30)
+            new_max = max(1, total - 1)
+            new_val = min(int(current_switch), new_max)
+            return gr.update(maximum=new_max, value=new_val)
+
+        quality_radio.change(
+            fn=on_quality_change,
+            inputs=[quality_radio, switch_step_sl],
+            outputs=[switch_step_sl],
+        )
+
+        def refresh_all_models() -> tuple[Any, ...]:
+            ckpts, loras = get_model_choices()
+            banner = get_status_banner()
+            lora_updates = [gr.update(choices=loras) for _ in range(NUM_LORA_SLOTS)]
+            return (
+                banner,
+                gr.update(choices=ckpts, value=ckpts[0]),
+                gr.update(choices=ckpts, value=ckpts[0]),
+                *lora_updates,
+            )
+
+        refresh_outputs = [status_md, main_ckpt_dd, stage1_ckpt_dd, *lora_dropdowns]
+        refresh_models_btn.click(fn=refresh_all_models, inputs=[], outputs=refresh_outputs)
+
+        def apply_preset(preset_label: str) -> tuple[Any, ...]:
+            p = presets.get(preset_label, {})
+            if not p:
+                return (
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    *[gr.update() for _ in range(NUM_LORA_SLOTS * 3)],
+                    "Preset no encontrado.",
+                )
+            p_loras = p.get("default_loras", [])
+            chk_updates = []
+            dd_updates = []
+            wt_updates = []
+            for i in range(NUM_LORA_SLOTS):
+                if i < len(p_loras):
+                    chk_updates.append(gr.update(value=bool(p_loras[i].get("enabled", False))))
+                    dd_updates.append(gr.update(value=p_loras[i].get("name", "(Ninguno)")))
+                    wt_updates.append(gr.update(value=float(p_loras[i].get("weight", 0.8))))
+                else:
+                    chk_updates.append(gr.update(value=False))
+                    dd_updates.append(gr.update(value="(Ninguno)"))
+                    wt_updates.append(gr.update(value=0.8))
+            return (
+                gr.update(value=p.get("default_model", "")),
+                gr.update(value=p.get("default_prompt_negative", "")),
+                gr.update(value=float(p.get("default_cfg_scale", 3.0))),
+                gr.update(value=p.get("default_sampler", "dpmpp_2m_sde")),
+                gr.update(value=p.get("default_scheduler", "karras")),
+                gr.update(value=p.get("default_quality", "Speed (30 steps)")),
+                gr.update(value=p.get("default_resolution", "3:4 — 896 × 1152 (Retrato SDXL)")),
+                *chk_updates,
+                *dd_updates,
+                *wt_updates,
+                f"✅ Preset '{preset_label}' aplicado. Si aún no descargas los archivos, pulsa 📥 Descargar preset.",
+            )
+
+        preset_outputs = [
+            main_ckpt_dd,
+            negative_in,
+            cfg_sl,
+            sampler_dd,
+            scheduler_dd,
+            quality_radio,
+            resolution_dd,
+            *lora_checks,
+            *lora_dropdowns,
+            *lora_weights,
+            t2i_status,
+        ]
+        preset_dd.change(fn=apply_preset, inputs=[preset_dd], outputs=preset_outputs)
+
+        def download_selected_preset(
+            preset_label: str,
+            manual_token: str,
+            progress: gr.Progress = gr.Progress(),
+        ) -> tuple[Any, ...]:
+            p = presets.get(preset_label, {})
+            if not p:
+                return ("Preset no encontrado.", gr.update(), gr.update(), *[gr.update() for _ in range(NUM_LORA_SLOTS)])
+
+            logs: list[str] = []
+            civitai_token = resolve_civitai_token(manual_token or None)
+
+            # 1. Checkpoint principal
+            ckpt_name = p.get("default_model", "")
+            ckpt_url = p.get("default_model_url", "")
+            ckpt_source = p.get("default_model_source", "")
+            ckpt_needs_token = bool(p.get("default_model_requires_token", False))
+            if ckpt_name and ckpt_url:
+                dest = get_models_folder(comfy_dir, "Checkpoint") / ckpt_name
+                if dest.exists() and dest.stat().st_size > 1_000_000:
+                    logs.append(f"⏭️ Checkpoint ya existe: {ckpt_name}")
+                elif ckpt_needs_token and not civitai_token:
+                    logs.append(
+                        f"⚠️ Falta CIVITAI_TOKEN para bajar {ckpt_name} (agrégalo en Secretos de Colab o en la pestaña Descargador CivitAI)."
+                    )
+                else:
+                    ok, msg, _ = download_direct_url(
+                        ckpt_url,
+                        dest,
+                        token=civitai_token if (ckpt_source == "civitai" and civitai_token) else None,
+                        progress_cb=lambda ratio, text: progress(ratio, desc=text),
+                    )
+                    logs.append(msg)
+
+            # 2. LoRAs por defecto (ej. Hugging Face sin token)
+            for linfo in p.get("default_loras", []):
+                lname = linfo.get("name", "")
+                lurl = linfo.get("url", "")
+                lsource = linfo.get("source", "")
+                if not (lname and lurl):
+                    continue
+                dest = get_models_folder(comfy_dir, "Lora") / lname
+                if dest.exists() and dest.stat().st_size > 1_000_000:
+                    logs.append(f"⏭️ LoRA ya existe: {lname}")
+                else:
+                    ok, msg, _ = download_direct_url(
+                        lurl,
+                        dest,
+                        token=civitai_token if lsource == "civitai" else None,
+                        progress_cb=lambda ratio, text: progress(ratio, desc=text),
+                    )
+                    logs.append(msg)
+
+            ckpts, loras = get_model_choices()
+            if ckpt_name and ckpt_name not in ckpts:
+                ckpts = [ckpt_name] + ckpts
+            lora_updates = [gr.update(choices=loras) for _ in range(NUM_LORA_SLOTS)]
+            return ("\n".join(logs), gr.update(choices=ckpts), gr.update(choices=ckpts), *lora_updates)
+
+        download_preset_btn.click(
+            fn=download_selected_preset,
+            inputs=[preset_dd, dl_token],
+            outputs=[t2i_status, main_ckpt_dd, stage1_ckpt_dd, *lora_dropdowns],
+        )
+
+        def run_continuous_loop(*args: Any):
+            if controller.is_running:
+                yield (
+                    gr.update(),
+                    gr.update(),
+                    "Ya hay un bucle activo. Usa Skip, Pause o Stop.",
+                )
+                return
+
+            params = _collect_params(*args)
+            controller.start(params)
+            gen_count = 0
+
+            try:
+                while not controller.stop_event.is_set():
+                    if controller.pause_event.is_set():
+                        yield (
+                            gr.update(),
+                            _format_gallery(controller.gallery_records),
+                            "⏸️ En pausa (modelo caliente en VRAM). Edita el prompt/parámetros y quita la pausa para continuar.",
+                        )
+                        time.sleep(0.25)
+                        continue
+
+                    # Toma los parámetros MÁS recientes (permite editar mientras está en pausa o generando)
+                    cfg_now = controller.get_params()
+                    controller.skip_event.clear()
+                    gen_count += 1
+                    total_steps = cfg_now["steps"]
+                    run_seed = resolve_seed(cfg_now["seed"])
+
+                    if cfg_now["demo_mode"] or not client.is_alive():
+                        skipped = False
+                        for step in range(1, total_steps + 1):
+                            if controller.stop_event.is_set():
+                                break
+                            if controller.skip_event.is_set():
+                                skipped = True
+                                break
+                            while controller.pause_event.is_set() and not controller.stop_event.is_set():
+                                yield (
+                                    gr.update(),
+                                    _format_gallery(controller.gallery_records),
+                                    f"⏸️ Pausado en Step {step}/{total_steps} — edita y reanuda.",
+                                )
+                                time.sleep(0.2)
+
+                            stage_label = (
+                                "Etapa 1 (Pose)"
+                                if (cfg_now["two_stage"] and step <= cfg_now["switch_step"])
+                                else "Etapa 2 (Realista)"
+                                if cfg_now["two_stage"]
+                                else "SDXL"
+                            )
+                            frame = _make_demo_frame(
+                                run_seed,
+                                step,
+                                total_steps,
+                                stage_label,
+                                cfg_now["width"],
+                                cfg_now["height"],
+                                cfg_now["positive"],
+                            )
+                            yield (
+                                frame,
+                                _format_gallery(controller.gallery_records),
+                                f"🧪 [DEMO] Imagen #{gen_count} | {stage_label} | Step {step}/{total_steps} | Seed {run_seed}",
+                            )
+                            time.sleep(0.12)
+
+                        if controller.stop_event.is_set():
+                            break
+                        if skipped:
+                            yield (
+                                gr.update(),
+                                _format_gallery(controller.gallery_records),
+                                f"⏭️ Imagen #{gen_count} saltada. Generando siguiente...",
+                            )
+                            continue
+
+                        saved_path = _save_output_image(frame, run_seed)
+                        controller.gallery_records.append(
+                            {"path": saved_path, "seed": run_seed, "steps": total_steps, "params": cfg_now}
+                        )
+                        yield (
+                            frame,
+                            _format_gallery(controller.gallery_records),
+                            f"✅ [DEMO] Imagen #{gen_count} guardada (Seed {run_seed}). Iniciando siguiente...",
+                        )
+                        continue
+
+                    # ---- MODO REAL COMFYUI ----
+                    try:
+                        face_name = None
+                        if cfg_now["face_image"]:
+                            face_name = client.upload_image(cfg_now["face_image"])
+
+                        wf, run_seed = build_sdxl_workflow(
+                            positive=cfg_now["positive"],
+                            negative=cfg_now["negative"],
+                            main_checkpoint=cfg_now["main_checkpoint"],
+                            width=cfg_now["width"],
+                            height=cfg_now["height"],
+                            steps=total_steps,
+                            cfg=cfg_now["cfg"],
+                            sampler_name=cfg_now["sampler"],
+                            scheduler=cfg_now["scheduler"],
+                            seed=run_seed,
+                            two_stage=cfg_now["two_stage"],
+                            stage1_checkpoint=cfg_now["stage1_checkpoint"],
+                            switch_step=cfg_now["switch_step"],
+                            loras=cfg_now["loras"],
+                            face_image_name=face_name,
+                            instantid_weight=cfg_now["instantid_weight"],
+                            instantid_controlnet_weight=cfg_now["instantid_cn_weight"],
+                            faceid_weight=cfg_now["faceid_weight"],
+                        )
+
+                        shared: dict[str, Any] = {
+                            "preview": None,
+                            "step": 0,
+                            "max": total_steps,
+                            "node": "",
+                            "results": [],
+                            "error": None,
+                            "done": False,
+                        }
+
+                        def _on_preview(img: Image.Image) -> None:
+                            shared["preview"] = img
+
+                        def _on_progress(val: int, mx: int, node: str) -> None:
+                            if mx > 0:
+                                shared["step"] = val
+                                shared["max"] = mx
+                            shared["node"] = node
+
+                        def _worker() -> None:
+                            try:
+                                shared["results"] = client.run_workflow(
+                                    wf,
+                                    on_preview=_on_preview,
+                                    on_progress=_on_progress,
+                                    stop_event=controller.stop_event,
+                                    skip_event=controller.skip_event,
+                                )
+                            except Exception as exc:
+                                shared["error"] = str(exc)
+                            finally:
+                                shared["done"] = True
+
+                        t = threading.Thread(target=_worker, daemon=True)
+                        t.start()
+                        while not shared["done"]:
+                            yield (
+                                shared["preview"] if shared["preview"] is not None else gr.update(),
+                                _format_gallery(controller.gallery_records),
+                                f"Imagen #{gen_count} | Step {shared['step']}/{shared['max']} | Seed {run_seed}",
+                            )
+                            time.sleep(0.25)
+
+                        if shared["error"]:
+                            yield (
+                                gr.update(),
+                                _format_gallery(controller.gallery_records),
+                                f"❌ Error en ComfyUI: {shared['error']}",
+                            )
+                            break
+
+                        if controller.stop_event.is_set():
+                            break
+                        if controller.skip_event.is_set():
+                            yield (
+                                gr.update(),
+                                _format_gallery(controller.gallery_records),
+                                f"⏭️ Imagen #{gen_count} saltada. Generando siguiente...",
+                            )
+                            continue
+
+                        for item in shared["results"]:
+                            if item["kind"] == "image":
+                                img = Image.open(BytesIO(item["bytes"])).convert("RGB")
+                                saved_path = _save_output_image(img, run_seed)
+                                controller.gallery_records.append(
+                                    {"path": saved_path, "seed": run_seed, "steps": total_steps, "params": cfg_now}
+                                )
+                                yield (
+                                    img,
+                                    _format_gallery(controller.gallery_records),
+                                    f"✅ Imagen #{gen_count} lista (Seed {run_seed}). Iniciando siguiente...",
+                                )
+                    except Exception as exc:
+                        yield (
+                            gr.update(),
+                            _format_gallery(controller.gallery_records),
+                            f"❌ Error: {exc}",
+                        )
+                        break
+            finally:
+                controller.is_running = False
+                yield (
+                    gr.update(),
+                    _format_gallery(controller.gallery_records),
+                    "⏹️ Detenido.",
+                )
+
+        gen_btn.click(
+            fn=run_continuous_loop,
+            inputs=t2i_param_inputs,
+            outputs=[preview_img, gallery, t2i_status],
+        )
+
+        def on_skip() -> str:
+            controller.skip()
+            client.interrupt()
+            return "⏭️ Saltando imagen actual..."
+
+        def on_pause_toggle() -> tuple[str, Any]:
+            paused = controller.toggle_pause()
+            if paused:
+                return (
+                    "⏸️ Pausa solicitada (el modelo sigue cargado en VRAM).",
+                    gr.update(value="▶️ Reanudar"),
+                )
+            return (
+                "▶️ Reanudando con los ajustes actuales...",
+                gr.update(value="⏸️ Pause"),
+            )
+
+        def on_stop() -> tuple[str, Any]:
+            controller.stop()
+            client.interrupt()
+            return "⏹️ Deteniendo bucle...", gr.update(value="⏸️ Pause")
+
+        skip_btn.click(fn=on_skip, inputs=[], outputs=[t2i_status])
+        pause_btn.click(fn=on_pause_toggle, inputs=[], outputs=[t2i_status, pause_btn])
+        stop_btn.click(fn=on_stop, inputs=[], outputs=[t2i_status, pause_btn])
+
+        def on_gallery_select(evt: gr.SelectData) -> str:
+            idx = evt.index
+            if isinstance(idx, (list, tuple)):
+                idx = idx[0]
+            controller.selected_index = int(idx)
+            rec = controller.gallery_records[controller.selected_index]
+            return f"#{controller.selected_index + 1} seleccionada — Seed: {rec['seed']} | Steps: {rec['steps']}"
+
+        gallery.select(fn=on_gallery_select, inputs=[], outputs=[selected_info])
+
+        def on_use_seed() -> tuple[Any, str]:
+            idx = controller.selected_index
+            if idx is None or idx >= len(controller.gallery_records):
+                return gr.update(), "Primero selecciona una imagen en la galería."
+            seed_val = controller.gallery_records[idx]["seed"]
+            return gr.update(value=seed_val), f"📌 Seed {seed_val} cargada."
+
+        use_seed_btn.click(fn=on_use_seed, inputs=[], outputs=[seed_in, t2i_status])
+
+        def on_load_settings() -> tuple[Any, ...]:
+            idx = controller.selected_index
+            if idx is None or idx >= len(controller.gallery_records):
+                return (
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    "Primero selecciona una imagen en la galería.",
+                )
+            rec = controller.gallery_records[idx]
+            p = rec["params"]
+            return (
+                gr.update(value=p["positive"]),
+                gr.update(value=p["negative"]),
+                gr.update(value=p["quality_label"]),
+                gr.update(value=rec["seed"]),
+                gr.update(value=p["cfg"]),
+                gr.update(value=p["sampler"]),
+                gr.update(value=p["scheduler"]),
+                gr.update(value=p["two_stage"]),
+                gr.update(value=p["switch_step"]),
+                f"🔁 Ajustes de la imagen #{idx + 1} cargados (Seed {rec['seed']}).",
+            )
+
+        load_settings_btn.click(
+            fn=on_load_settings,
+            inputs=[],
+            outputs=[
+                positive_in,
+                negative_in,
+                quality_radio,
+                seed_in,
+                cfg_sl,
+                sampler_dd,
+                scheduler_dd,
+                two_stage_chk,
+                switch_step_sl,
+                t2i_status,
+            ],
+        )
+
+        def on_send_to_i2v() -> tuple[Any, Any, str]:
+            idx = controller.selected_index
+            if idx is None or idx >= len(controller.gallery_records):
+                return gr.update(), gr.update(), "Primero selecciona una imagen en la galería."
+            rec = controller.gallery_records[idx]
+            return (
+                rec["path"],
+                gr.update(selected="tab_i2v"),
+                f"Imagen #{idx + 1} (Seed {rec['seed']}) recibida desde Primer Frame.",
+            )
+
+        send_i2v_btn.click(
+            fn=on_send_to_i2v,
+            inputs=[],
+            outputs=[i2v_image_in, main_tabs, i2v_status],
+        )
+
+        # ---- I2V (Wan 2.2) ----
+        def run_i2v(
+            img_path: str | None,
+            positive: str,
+            negative: str,
+            width: int,
+            height: int,
+            length: int,
+            fps: int,
+            steps: int,
+            cfg: float,
+            seed: int,
+            free_vram: bool,
+        ) -> tuple[Any, str]:
+            if not img_path:
+                return None, "Sube o envía una imagen de entrada primero."
+            if not client.is_alive():
+                return None, f"ComfyUI no está conectado en {client.base_url}."
+            if not WAN_TEMPLATE_PATH.exists():
+                return (
+                    None,
+                    "Falta workflows/wan22_i2v_api.json (expórtalo desde ComfyUI con 'Save (API Format)').",
+                )
+
+            try:
+                if free_vram:
+                    client.free_memory()
+                uploaded_name = client.upload_image(img_path)
+                wf, actual_seed = load_and_patch_wan_workflow(
+                    WAN_TEMPLATE_PATH,
+                    image_name=uploaded_name,
+                    positive=positive,
+                    negative=negative,
+                    width=int(width),
+                    height=int(height),
+                    length=int(length),
+                    fps=int(fps),
+                    steps=int(steps),
+                    cfg=float(cfg),
+                    seed=int(seed),
+                )
+                results = client.run_workflow(wf)
+                for item in results:
+                    if item["kind"] == "video":
+                        suffix = Path(item["filename"]).suffix or ".mp4"
+                        out_path = Path(tempfile.gettempdir()) / f"rv_i2v_{actual_seed}{suffix}"
+                        out_path.write_bytes(item["bytes"])
+                        return str(out_path), f"✅ Video generado (Seed {actual_seed})."
+                return None, "ComfyUI terminó pero no devolvió ningún archivo de video."
+            except Exception as exc:
+                return None, f"❌ Error en I2V: {exc}"
+
+        i2v_gen_btn.click(
+            fn=run_i2v,
+            inputs=[
+                i2v_image_in,
+                i2v_positive,
+                i2v_negative,
+                i2v_width,
+                i2v_height,
+                i2v_length,
+                i2v_fps,
+                i2v_steps,
+                i2v_cfg,
+                i2v_seed,
+                i2v_free_vram,
+            ],
+            outputs=[i2v_video_out, i2v_status],
+        )
+
+        # ---- Descargador CivitAI ----
+        def run_download(
+            model_id: str,
+            model_type: str,
+            manual_token: str,
+            progress: gr.Progress = gr.Progress(),
+        ) -> tuple[Any, ...]:
+            def _cb(ratio: float, msg: str) -> None:
+                progress(ratio, desc=msg)
+
+            ok, msg, _ = download_from_civitai(
+                model_id=model_id,
+                model_type=model_type,
+                comfy_dir=comfy_dir,
+                manual_token=manual_token or None,
+                progress_cb=_cb,
+            )
+            ckpts, loras = get_model_choices()
+            lora_updates = [gr.update(choices=loras) for _ in range(NUM_LORA_SLOTS)]
+            status_text = msg if ok else msg
+            return (
+                status_text,
+                gr.update(choices=ckpts),
+                gr.update(choices=ckpts),
+                *lora_updates,
+            )
+
+        quick_jugg_btn.click(
+            fn=lambda: ("348913", "Checkpoint"),
+            inputs=[],
+            outputs=[dl_model_id, dl_type],
+        )
+        quick_realvis_btn.click(
+            fn=lambda: ("789646", "Checkpoint"),
+            inputs=[],
+            outputs=[dl_model_id, dl_type],
+        )
+        quick_illus_btn.click(
+            fn=lambda: ("1684946", "Checkpoint"),
+            inputs=[],
+            outputs=[dl_model_id, dl_type],
+        )
+
+        dl_btn.click(
+            fn=run_download,
+            inputs=[dl_model_id, dl_type, dl_token],
+            outputs=[dl_status, main_ckpt_dd, stage1_ckpt_dd, *lora_dropdowns],
+        )
+
+    return demo

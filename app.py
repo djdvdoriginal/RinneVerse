@@ -1462,6 +1462,8 @@ def build_ui(
                     "step": 0,
                     "max": int(steps),
                     "stage_start": time.monotonic(),
+                    "sampling_start": None,
+                    "sampler_index": 0,  # 1 = High Noise, 2 = Low Noise
                     "last_node": "",
                     "results": [],
                     "error": None,
@@ -1471,9 +1473,19 @@ def build_ui(
                 def _on_progress(val: int, mx: int, node: str) -> None:
                     if node and node != shared["last_node"]:
                         shared["last_node"] = node
-                        shared["stage"] = node_titles.get(node, f"Nodo {node}")
+                        title = node_titles.get(node, f"Nodo {node}")
+                        shared["stage"] = title
                         shared["stage_start"] = time.monotonic()
                         shared["step"] = 0
+                        tl = title.lower()
+                        if "high noise" in tl:
+                            shared["sampler_index"] = 1
+                            if shared["sampling_start"] is None:
+                                shared["sampling_start"] = time.monotonic()
+                        elif "low noise" in tl:
+                            shared["sampler_index"] = 2
+                            if shared["sampling_start"] is None:
+                                shared["sampling_start"] = time.monotonic()
                     if mx > 0:
                         shared["step"] = val
                         shared["max"] = mx
@@ -1501,11 +1513,22 @@ def build_ui(
                     stage = shared["stage"]
                     if mx > 0 and step > 0:
                         stage_elapsed = time.monotonic() - shared["stage_start"]
-                        eta_sec = (stage_elapsed / step) * max(0, mx - step)
-                        eta_str = _fmt_mmss(eta_sec)
+                        sec_per_step = stage_elapsed / step
+                        eta_stage = sec_per_step * max(0, mx - step)
+                        eta_stage_str = _fmt_mmss(eta_stage)
+
+                        if shared["sampler_index"] == 1:
+                            # Falta el resto de High Noise + todo Low Noise + pequeño margen para VAE/Video
+                            total_steps_left = max(0, mx - step) + mx
+                            eta_total_str = _fmt_mmss(sec_per_step * total_steps_left + 15)
+                        elif shared["sampler_index"] == 2:
+                            eta_total_str = _fmt_mmss(eta_stage + 15)
+                        else:
+                            eta_total_str = eta_stage_str
+
                         msg = (
                             f"🎬 {stage} | Step {step}/{mx}\n"
-                            f"⏱️ Transcurrido: {elapsed_str} | ⏳ ETA etapa: {eta_str} | Seed: {actual_seed}"
+                            f"⏱️ Transcurrido: {elapsed_str} | ⏳ ETA etapa: {eta_stage_str} | ETA total: {eta_total_str} | Seed: {actual_seed}"
                         )
                     else:
                         msg = (

@@ -388,11 +388,9 @@ def build_ui(
                                     step=0.5,
                                     value=float(default_preset.get("default_cfg_scale", 6.0)),
                                 )
-                                clip_skip_sl = gr.Slider(
+                                clip_skip_sl = gr.Radio(
                                     label="CLIP Skip",
-                                    minimum=1,
-                                    maximum=12,
-                                    step=1,
+                                    choices=[1, 2],
                                     value=int(default_preset.get("default_clip_skip", 1)),
                                 )
                             with gr.Row():

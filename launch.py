@@ -174,15 +174,19 @@ def main() -> None:
             install_deps=not args.skip_deps,
         )
 
-    from app import build_ui
+    import inspect
+    from app import CUSTOM_CSS, build_ui
 
     demo = build_ui(comfy_url=args.comfy_url, comfy_dir=args.comfy_dir)
-    demo.queue().launch(
-        server_name="0.0.0.0" if args.share else "127.0.0.1",
-        server_port=args.port,
-        share=args.share,
-        inbrowser=not args.share and not args.no_browser,
-    )
+    launch_kwargs = {
+        "server_name": "0.0.0.0" if args.share else "127.0.0.1",
+        "server_port": args.port,
+        "share": args.share,
+        "inbrowser": not args.share and not args.no_browser,
+    }
+    if "css" in inspect.signature(demo.launch).parameters:
+        launch_kwargs["css"] = CUSTOM_CSS
+    demo.queue().launch(**launch_kwargs)
 
 
 if __name__ == "__main__":

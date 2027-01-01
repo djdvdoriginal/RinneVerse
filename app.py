@@ -55,6 +55,21 @@ RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
 SAMPLERS = ["dpmpp_2m", "dpmpp_2m_sde", "dpmpp_2m_sde_gpu", "euler", "euler_ancestral", "ddim"]
 SCHEDULERS = ["karras", "normal", "simple", "exponential", "sgm_uniform"]
 NUM_LORA_SLOTS = 5
+CUSTOM_CSS = """
+/* Evita el glitch de cerrar la vista previa mientras está en pantalla completa */
+.preview:fullscreen button[aria-label="Close"],
+.preview:fullscreen button[title="Close"],
+.preview:fullscreen button[aria-label="Cerrar"],
+.preview:fullscreen button[title="Cerrar"],
+:fullscreen .icon-button-wrapper button[aria-label="Close"],
+:fullscreen .icon-button-wrapper button[title="Close"],
+:fullscreen .icon-button-wrapper button[aria-label="Cerrar"],
+:fullscreen .icon-button-wrapper button[title="Cerrar"],
+div.fixed:fullscreen button[aria-label="Close"],
+div.fixed:fullscreen button[title="Close"] {
+    display: none !important;
+}
+"""
 WORKFLOWS_DIR = Path(__file__).resolve().parent / "workflows"
 PRESETS_DIR = Path(__file__).resolve().parent / "presets"
 WAN_TEMPLATE_PATH = WORKFLOWS_DIR / "wan22_i2v_api.json"

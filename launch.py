@@ -64,6 +64,7 @@ def setup_and_start_comfyui(
     comfy_port: int,
     install_deps: bool = True,
     vram_mode: str = "auto",
+    cache_none: bool = False,
 ) -> subprocess.Popen | None:
     import requests
 
@@ -112,6 +113,8 @@ def setup_and_start_comfyui(
     ]
     if vram_mode != "auto":
         comfy_cmd.append(f"--{vram_mode}")
+    if cache_none:
+        comfy_cmd.append("--cache-none")
 
     print(f"🚀 Arrancando ComfyUI en segundo plano (vram: {vram_mode}, output en vivo)...", flush=True)
     proc = subprocess.Popen(
@@ -203,6 +206,11 @@ def parse_args() -> argparse.Namespace:
         help="Modo de VRAM para ComfyUI (default: auto).",
     )
     parser.add_argument(
+        "--cache-none",
+        action="store_true",
+        help="Desactiva la caché de RAM de ComfyUI (útil en Colab T4 para Wan 2.2).",
+    )
+    parser.add_argument(
         "--no-browser",
         action="store_true",
         help="No abre el navegador automáticamente al arrancar en local.",
@@ -224,6 +232,7 @@ def main() -> None:
             comfy_port=args.comfy_port,
             install_deps=not args.skip_deps,
             vram_mode=args.vram_mode,
+            cache_none=args.cache_none,
         )
 
     import inspect

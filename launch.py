@@ -110,6 +110,7 @@ def setup_and_start_comfyui(
         str(comfy_port),
         "--preview-method",
         "auto",
+        "--disable-pinned-memory",
     ]
     if vram_mode != "auto":
         comfy_cmd.append(f"--{vram_mode}")

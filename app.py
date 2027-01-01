@@ -813,6 +813,9 @@ def build_ui(
                     gr.update(),
                     gr.update(),
                     gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
                     *[gr.update() for _ in range(NUM_LORA_SLOTS * 3)],
                     "Preset no encontrado.",
                 )
@@ -829,6 +832,16 @@ def build_ui(
                     chk_updates.append(gr.update(value=False))
                     dd_updates.append(gr.update(value="(Ninguno)"))
                     wt_updates.append(gr.update(value=0.8))
+            stage1_update = (
+                gr.update(value=p["default_stage1_model"])
+                if p.get("default_stage1_model")
+                else gr.update()
+            )
+            switch_update = (
+                gr.update(value=int(p["default_switch_step"]))
+                if p.get("default_switch_step") is not None
+                else gr.update()
+            )
             return (
                 gr.update(value=p.get("default_model", "")),
                 gr.update(value=p.get("default_prompt", "")),
@@ -837,8 +850,11 @@ def build_ui(
                 gr.update(value=int(p.get("default_clip_skip", 1))),
                 gr.update(value=p.get("default_sampler", "dpmpp_2m_sde_gpu")),
                 gr.update(value=p.get("default_scheduler", "karras")),
-                gr.update(value=p.get("default_quality", "Speed (30 steps)")),
+                gr.update(value=p.get("default_quality", "Faster (17 steps)")),
                 gr.update(value=p.get("default_resolution", "3:4 — 896 × 1152 (Retrato SDXL)")),
+                gr.update(value=bool(p.get("default_two_stage", False))),
+                stage1_update,
+                switch_update,
                 *chk_updates,
                 *dd_updates,
                 *wt_updates,
@@ -855,6 +871,9 @@ def build_ui(
             scheduler_dd,
             quality_radio,
             resolution_dd,
+            two_stage_chk,
+            stage1_ckpt_dd,
+            switch_step_sl,
             *lora_checks,
             *lora_dropdowns,
             *lora_weights,
@@ -874,12 +893,14 @@ def build_ui(
             logs: list[str] = []
             civitai_token = resolve_civitai_token(manual_token or None)
 
-            # 1. Checkpoint principal
+            # 1. Checkpoint principal (se omite si el preset solo baja LoRAs o si ya existe)
             ckpt_name = p.get("default_model", "")
             ckpt_url = p.get("default_model_url", "")
             ckpt_source = p.get("default_model_source", "")
             ckpt_needs_token = bool(p.get("default_model_requires_token", False))
-            if ckpt_name and ckpt_url:
+            if p.get("skip_checkpoint_download"):
+                logs.append("⏭️ Checkpoints omitidos por este preset (solo descarga el LoRA).")
+            elif ckpt_name and ckpt_url:
                 dest = get_models_folder(comfy_dir, "Checkpoint") / ckpt_name
                 if dest.exists() and dest.stat().st_size > 1_000_000:
                     logs.append(f"⏭️ Checkpoint ya existe: {ckpt_name}")

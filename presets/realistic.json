@@ -18,7 +18,7 @@
   "default_clip_skip": 1,
   "default_sampler": "dpmpp_2m_sde_gpu",
   "default_scheduler": "karras",
-  "default_quality": "Speed (30 steps)",
+  "default_quality": "Faster (17 steps)",
   "default_resolution": "3:4 — 896 × 1152 (Retrato SDXL)",
   "default_prompt": "raw candid 35mm film photograph of a woman standing under a neon-lit rain-soaked Tokyo awning at night, droplets glistening on a dark wool coat, warm amber and cyan reflections illuminating her cheekbones and eyes, slight wind moving loose strands of hair, natural unretouched skin texture, shallow depth of field, Kodak Portra 800, subtle grain, cinematic framing",
   "default_prompt_negative": "unrealistic, saturated, high contrast, big nose, painting, drawing, sketch, cartoon, anime, manga, render, CG, 3d, watermark, signature, label"

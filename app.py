@@ -383,7 +383,10 @@ def build_ui(
     init_alive = client.is_alive()
     presets = load_presets()
     preset_labels = list(presets.keys())
-    default_preset_label = preset_labels[0] if preset_labels else None
+    default_preset_label = next(
+        (lbl for lbl, data in presets.items() if data.get("name", "").lower() == "realistic"),
+        preset_labels[0] if preset_labels else None,
+    )
     default_preset = presets.get(default_preset_label, {}) if default_preset_label else {}
     default_ckpt = default_preset.get("default_model", init_ckpts[0])
     if default_ckpt not in init_ckpts:

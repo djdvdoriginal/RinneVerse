@@ -220,6 +220,25 @@ def _save_output_image(img: Image.Image, seed: int) -> str:
     return str(path)
 
 
+def scan_output_images(*dirs: str | Path) -> list[tuple[str, str]]:
+    """Lista todas las imágenes guardadas en outputs/ y ComfyUI/output/ (más recientes primero)."""
+    exts = {".png", ".jpg", ".jpeg", ".webp"}
+    found: list[Path] = []
+    seen: set[Path] = set()
+    for d in dirs:
+        folder = Path(d)
+        if not folder.exists():
+            continue
+        for p in folder.rglob("*"):
+            if p.is_file() and p.suffix.lower() in exts:
+                rp = p.resolve()
+                if rp not in seen:
+                    seen.add(rp)
+                    found.append(p)
+    found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return [(str(p), p.name) for p in found]
+
+
 def _format_gallery(records: list[dict[str, Any]]) -> list[tuple[str, str]]:
     return [(r["path"], f"Seed {r['seed']} | {r['steps']}st") for r in records]
 
@@ -537,7 +556,29 @@ def build_ui(
                         i2v_video_out = gr.Video(label="Video generado")
 
             # ================================================================
-            # PESTAÑA 3: DESCARGADOR CIVITAI
+            # PESTAÑA 3: GALERÍA DEDICADA (OUTPUT)
+            # ================================================================
+            with gr.Tab("🗂️ Galería", id="tab_gallery"):
+                gr.Markdown("Todas las imágenes guardadas en `outputs/` y `ComfyUI/output/` (más recientes primero).")
+                with gr.Row():
+                    gal_refresh_btn = gr.Button("🔄 Actualizar galería")
+                    gal_send_i2v_btn = gr.Button("➡️ Enviar seleccionada a I2V", variant="primary")
+                gal_selected_info = gr.Textbox(
+                    label="Archivo seleccionado",
+                    value="Haz clic en una imagen para seleccionarla.",
+                    interactive=False,
+                )
+                gal_full = gr.Gallery(
+                    label="Output completo",
+                    value=scan_output_images(OUTPUTS_DIR, Path(comfy_dir) / "output"),
+                    columns=4,
+                    height=600,
+                    object_fit="contain",
+                    allow_preview=True,
+                )
+
+            # ================================================================
+            # PESTAÑA 4: DESCARGADOR CIVITAI
             # ================================================================
             with gr.Tab("📥 Descargador CivitAI", id="tab_dl"):
                 gr.Markdown(
@@ -1145,6 +1186,50 @@ def build_ui(
                 i2v_free_vram,
             ],
             outputs=[i2v_video_out, i2v_status],
+        )
+
+        # ---- Galería dedicada (Output) ----
+        gal_state: dict[str, Any] = {
+            "items": scan_output_images(OUTPUTS_DIR, Path(comfy_dir) / "output"),
+            "selected_path": None,
+        }
+
+        def refresh_dedicated_gallery() -> tuple[Any, str]:
+            items = scan_output_images(OUTPUTS_DIR, Path(comfy_dir) / "output")
+            gal_state["items"] = items
+            gal_state["selected_path"] = None
+            return items, f"{len(items)} imagen(es) encontradas en output."
+
+        def on_dedicated_select(evt: gr.SelectData) -> str:
+            idx = evt.index
+            if isinstance(idx, (list, tuple)):
+                idx = idx[0]
+            idx = int(idx)
+            items = gal_state["items"]
+            if 0 <= idx < len(items):
+                path_str, name = items[idx]
+                gal_state["selected_path"] = path_str
+                p = Path(path_str)
+                mb = p.stat().st_size / (1024 * 1024) if p.exists() else 0.0
+                return f"{name} ({mb:.2f} MB) — {path_str}"
+            return "Selección inválida."
+
+        def on_dedicated_send_i2v() -> tuple[Any, Any, str]:
+            path_str = gal_state.get("selected_path")
+            if not path_str or not Path(path_str).exists():
+                return gr.update(), gr.update(), "Primero selecciona una imagen en la pestaña Galería."
+            return (
+                path_str,
+                gr.update(selected="tab_i2v"),
+                f"Imagen recibida desde Galería: {Path(path_str).name}",
+            )
+
+        gal_refresh_btn.click(fn=refresh_dedicated_gallery, inputs=[], outputs=[gal_full, gal_selected_info])
+        gal_full.select(fn=on_dedicated_select, inputs=[], outputs=[gal_selected_info])
+        gal_send_i2v_btn.click(
+            fn=on_dedicated_send_i2v,
+            inputs=[],
+            outputs=[i2v_image_in, main_tabs, i2v_status],
         )
 
         # ---- Descargador CivitAI ----

@@ -899,42 +899,37 @@ def build_ui(
                 f for f in ckpt_folder.rglob("*")
                 if f.is_file() and f.suffix.lower() in {".safetensors", ".ckpt"} and f.stat().st_size > 1_000_000
             ]
-            illustrious_keywords = ("illustrious", "nova", "janku", "hassaku", "noob", "anime", "pony")
-            realistic_keywords = ("epicrealism", "juggernaut", "realvis", "cyberrealistic", "realistic", "stockphoto", "biglove")
-
-            has_illustrious = any(any(k in f.name.lower() for k in illustrious_keywords) for f in existing_ckpts)
-            has_realistic = any(any(k in f.name.lower() for k in realistic_keywords) for f in existing_ckpts)
-
             if p.get("smart_skip_checkpoints"):
                 s1_name = p.get("default_stage1_model", "")
                 s1_url = p.get("default_stage1_model_url", "")
                 s1_src = p.get("default_stage1_model_source", "")
-                if has_illustrious:
-                    logs.append("⏭️ Ya hay un modelo Illustrious/Anime descargado — se omite Etapa 1.")
-                elif s1_name and s1_url:
-                    dest = ckpt_folder / s1_name
-                    ok, msg, _ = download_direct_url(
-                        s1_url,
-                        dest,
-                        token=civitai_token if (s1_src == "civitai" and civitai_token) else None,
-                        progress_cb=lambda ratio, text: progress(ratio, desc=text),
-                    )
-                    logs.append(msg)
-
                 ckpt_name = p.get("default_model", "")
                 ckpt_url = p.get("default_model_url", "")
                 ckpt_source = p.get("default_model_source", "")
-                if has_realistic:
-                    logs.append("⏭️ Ya hay un modelo SDXL realista descargado — se omite Etapa 2.")
-                elif ckpt_name and ckpt_url:
-                    dest = ckpt_folder / ckpt_name
-                    ok, msg, _ = download_direct_url(
-                        ckpt_url,
-                        dest,
-                        token=civitai_token if (ckpt_source == "civitai" and civitai_token) else None,
-                        progress_cb=lambda ratio, text: progress(ratio, desc=text),
-                    )
-                    logs.append(msg)
+
+                if len(existing_ckpts) >= 2:
+                    names = ", ".join(f.name for f in existing_ckpts[:4])
+                    logs.append(f"⏭️ Ya hay {len(existing_ckpts)} checkpoint(s) descargados ({names}) — solo se revisa el LoRA.")
+                else:
+                    existing_names = {f.name.lower() for f in existing_ckpts}
+                    if s1_name and s1_url and s1_name.lower() not in existing_names:
+                        dest = ckpt_folder / s1_name
+                        ok, msg, _ = download_direct_url(
+                            s1_url,
+                            dest,
+                            token=civitai_token if (s1_src == "civitai" and civitai_token) else None,
+                            progress_cb=lambda ratio, text: progress(ratio, desc=text),
+                        )
+                        logs.append(msg)
+                    if ckpt_name and ckpt_url and ckpt_name.lower() not in existing_names:
+                        dest = ckpt_folder / ckpt_name
+                        ok, msg, _ = download_direct_url(
+                            ckpt_url,
+                            dest,
+                            token=civitai_token if (ckpt_source == "civitai" and civitai_token) else None,
+                            progress_cb=lambda ratio, text: progress(ratio, desc=text),
+                        )
+                        logs.append(msg)
             else:
                 ckpt_name = p.get("default_model", "")
                 ckpt_url = p.get("default_model_url", "")

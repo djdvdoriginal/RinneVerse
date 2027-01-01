@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlparse
 
 import requests
 
@@ -64,11 +66,13 @@ def download_direct_url(
     try:
         with requests.get(final_url, stream=True, allow_redirects=True, timeout=60) as resp:
             resp.raise_for_status()
+            server_host = urlparse(resp.url).netloc or urlparse(final_url).netloc
             total_bytes = int(resp.headers.get("content-length") or 0)
             downloaded = 0
+            start_time = time.monotonic()
 
             if progress_cb:
-                progress_cb(0.0, f"Descargando {dest.name}...")
+                progress_cb(0.0, f"Descargando {dest.name} desde {server_host}...")
 
             with open(dest, "wb") as f:
                 for chunk in resp.iter_content(chunk_size=1024 * 1024):
@@ -76,17 +80,22 @@ def download_direct_url(
                         continue
                     f.write(chunk)
                     downloaded += len(chunk)
+                    elapsed = max(time.monotonic() - start_time, 0.001)
                     mb_done = downloaded / (1024 * 1024)
+                    speed_mbs = mb_done / elapsed
                     if total_bytes > 0:
                         ratio = min(downloaded / total_bytes, 1.0)
                         mb_total = total_bytes / (1024 * 1024)
                         if progress_cb:
                             progress_cb(
                                 ratio,
-                                f"{dest.name}: {mb_done:.1f} / {mb_total:.1f} MB ({ratio * 100:.1f}%)",
+                                f"{dest.name} | {mb_done:.1f} / {mb_total:.1f} MB | {speed_mbs:.1f} MB/s | {server_host}",
                             )
                     elif progress_cb:
-                        progress_cb(0.5, f"{dest.name}: {mb_done:.1f} MB descargados...")
+                        progress_cb(
+                            0.5,
+                            f"{dest.name} | {mb_done:.1f} MB | {speed_mbs:.1f} MB/s | {server_host}",
+                        )
 
         if dest.exists() and dest.stat().st_size > 1_000_000:
             mb_final = dest.stat().st_size / (1024 * 1024)
@@ -122,13 +131,15 @@ def download_from_civitai(
     try:
         with requests.get(url, stream=True, allow_redirects=True, timeout=60) as resp:
             resp.raise_for_status()
+            server_host = urlparse(resp.url).netloc or urlparse(url).netloc
             filename = _extract_filename(resp.headers.get("content-disposition"), model_id)
             dest = folder / filename
             total_bytes = int(resp.headers.get("content-length") or 0)
             downloaded = 0
+            start_time = time.monotonic()
 
             if progress_cb:
-                progress_cb(0.0, f"Descargando {filename}...")
+                progress_cb(0.0, f"Descargando {filename} desde {server_host}...")
 
             with open(dest, "wb") as f:
                 for chunk in resp.iter_content(chunk_size=1024 * 1024):
@@ -136,17 +147,22 @@ def download_from_civitai(
                         continue
                     f.write(chunk)
                     downloaded += len(chunk)
+                    elapsed = max(time.monotonic() - start_time, 0.001)
                     mb_done = downloaded / (1024 * 1024)
+                    speed_mbs = mb_done / elapsed
                     if total_bytes > 0:
                         ratio = min(downloaded / total_bytes, 1.0)
                         mb_total = total_bytes / (1024 * 1024)
                         if progress_cb:
                             progress_cb(
                                 ratio,
-                                f"{filename}: {mb_done:.1f} / {mb_total:.1f} MB ({ratio * 100:.1f}%)",
+                                f"{filename} | {mb_done:.1f} / {mb_total:.1f} MB | {speed_mbs:.1f} MB/s | {server_host}",
                             )
                     elif progress_cb:
-                        progress_cb(0.5, f"{filename}: {mb_done:.1f} MB descargados...")
+                        progress_cb(
+                            0.5,
+                            f"{filename} | {mb_done:.1f} MB | {speed_mbs:.1f} MB/s | {server_host}",
+                        )
 
         if dest.exists() and dest.stat().st_size > 1_000_000:
             mb_final = dest.stat().st_size / (1024 * 1024)

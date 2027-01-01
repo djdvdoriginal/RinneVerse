@@ -57,17 +57,44 @@ SCHEDULERS = ["karras", "normal", "simple", "exponential", "sgm_uniform"]
 NUM_LORA_SLOTS = 5
 CUSTOM_CSS = """
 /* Evita el glitch de cerrar la vista previa mientras está en pantalla completa */
-.preview:fullscreen button[aria-label="Close"],
-.preview:fullscreen button[title="Close"],
-.preview:fullscreen button[aria-label="Cerrar"],
-.preview:fullscreen button[title="Cerrar"],
-:fullscreen .icon-button-wrapper button[aria-label="Close"],
-:fullscreen .icon-button-wrapper button[title="Close"],
-:fullscreen .icon-button-wrapper button[aria-label="Cerrar"],
-:fullscreen .icon-button-wrapper button[title="Cerrar"],
-div.fixed:fullscreen button[aria-label="Close"],
-div.fixed:fullscreen button[title="Close"] {
+:fullscreen button[aria-label="Close"],
+:fullscreen button[title="Close"],
+:fullscreen button[aria-label="Cerrar"],
+:fullscreen button[title="Cerrar"],
+:-webkit-full-screen button[aria-label="Close"],
+:-webkit-full-screen button[title="Close"],
+body.rv-fs .preview button[aria-label="Close"],
+body.rv-fs .preview button[title="Close"],
+body.rv-fs .icon-button-wrapper button[aria-label="Close"],
+body.rv-fs .icon-button-wrapper button[title="Close"],
+.icon-button-wrapper:has(button[aria-label*="Exit" i]) button[aria-label="Close"],
+.icon-button-wrapper:has(button[title*="Exit" i]) button[title="Close"],
+.icon-buttons:has(button[aria-label*="Exit" i]) button[aria-label="Close"],
+.icon-buttons:has(button[title*="Exit" i]) button[title="Close"],
+.icon-button-wrapper:has(button[aria-label*="Salir" i]) button[aria-label*="Cerrar" i],
+.icon-button-wrapper:has(button[aria-label*="Exit" i]) .icon-button:last-child,
+.preview:has(button[aria-label*="Exit" i]) button[aria-label="Close"] {
     display: none !important;
+}
+"""
+CUSTOM_JS = """
+() => {
+  const syncFullscreen = () => {
+    const fs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    document.body.classList.toggle('rv-fs', fs);
+    const roots = document.querySelectorAll('.preview, .icon-button-wrapper, .icon-buttons');
+    roots.forEach((el) => {
+      el.querySelectorAll('button').forEach((btn) => {
+        const label = ((btn.getAttribute('aria-label') || '') + ' ' + (btn.getAttribute('title') || '')).toLowerCase();
+        if (label.includes('close') || label.includes('cerrar')) {
+          btn.style.display = fs ? 'none' : '';
+        }
+      });
+    });
+  };
+  document.addEventListener('fullscreenchange', syncFullscreen);
+  document.addEventListener('webkitfullscreenchange', syncFullscreen);
+  new MutationObserver(syncFullscreen).observe(document.body, { childList: true, subtree: true });
 }
 """
 WORKFLOWS_DIR = Path(__file__).resolve().parent / "workflows"

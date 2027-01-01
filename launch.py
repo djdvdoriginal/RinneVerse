@@ -175,7 +175,7 @@ def main() -> None:
         )
 
     import inspect
-    from app import CUSTOM_CSS, build_ui
+    from app import CUSTOM_CSS, CUSTOM_JS, build_ui
 
     demo = build_ui(comfy_url=args.comfy_url, comfy_dir=args.comfy_dir)
     launch_kwargs = {
@@ -184,8 +184,11 @@ def main() -> None:
         "share": args.share,
         "inbrowser": not args.share and not args.no_browser,
     }
-    if "css" in inspect.signature(demo.launch).parameters:
+    launch_params = inspect.signature(demo.launch).parameters
+    if "css" in launch_params:
         launch_kwargs["css"] = CUSTOM_CSS
+    if "js" in launch_params:
+        launch_kwargs["js"] = CUSTOM_JS
     demo.queue().launch(**launch_kwargs)
 
 

@@ -281,14 +281,14 @@ def build_ui(
             init_loras.append(lname)
 
     with gr.Blocks(title="RinneVerse") as demo:
-        gr.Markdown("# 🌀 RinneVerse\nEstudio creativo unificado — **Primer Frame (SDXL)** → **I2V (Wan 2.2)** → **Descargador CivitAI**")
+        gr.Markdown("# 🌀 RinneVerse\nEstudio creativo unificado — **T2I (SDXL)** → **I2V (Wan 2.2)** → **Descargador CivitAI**")
         status_md = gr.Markdown(get_status_banner())
 
         with gr.Tabs(selected="tab_t2i") as main_tabs:
             # ================================================================
-            # PESTAÑA 1: PRIMER FRAME (SDXL)
+            # PESTAÑA 1: T2I (SDXL)
             # ================================================================
-            with gr.Tab("🖼️ Primer Frame (SDXL)", id="tab_t2i"):
+            with gr.Tab("🖼️ T2I (SDXL)", id="tab_t2i"):
                 with gr.Row():
                     with gr.Column(scale=5):
                         with gr.Row():
@@ -522,7 +522,7 @@ def build_ui(
                 with gr.Row():
                     with gr.Column(scale=5):
                         i2v_image_in = gr.Image(
-                            label="Imagen de entrada (puedes enviarla desde Primer Frame)",
+                            label="Imagen de entrada (puedes enviarla desde T2I)",
                             type="filepath",
                             height=300,
                         )
@@ -1121,7 +1121,7 @@ def build_ui(
             return (
                 rec["path"],
                 gr.update(selected="tab_i2v"),
-                f"Imagen #{idx + 1} (Seed {rec['seed']}) recibida desde Primer Frame.",
+                f"Imagen #{idx + 1} (Seed {rec['seed']}) recibida desde T2I.",
             )
 
         send_i2v_btn.click(

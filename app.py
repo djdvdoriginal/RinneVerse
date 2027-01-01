@@ -140,6 +140,7 @@ class LoopController:
         self.latest_params: dict[str, Any] = {}
         self.gallery_records: list[dict[str, Any]] = []
         self.selected_index: int | None = None
+        self.uploaded_face_cache: dict[tuple[str, int, int], str] = {}
 
     def update_params(self, params: dict[str, Any]) -> None:
         with self.lock:
@@ -1018,7 +1019,15 @@ def build_ui(
                     try:
                         face_names: list[str] = []
                         for fpath in extract_face_images(cfg_now["face_image"]):
-                            face_names.append(client.upload_image(fpath))
+                            st = Path(fpath).stat()
+                            cache_key = (fpath, st.st_size, int(st.st_mtime))
+                            cached = controller.uploaded_face_cache.get(cache_key)
+                            if cached:
+                                face_names.append(cached)
+                            else:
+                                uploaded = client.upload_image(fpath)
+                                controller.uploaded_face_cache[cache_key] = uploaded
+                                face_names.append(uploaded)
 
                         wf, run_seed = build_sdxl_workflow(
                             positive=cfg_now["positive"],

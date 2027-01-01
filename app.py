@@ -602,10 +602,10 @@ def build_ui(
 
                     with gr.Column(scale=5):
                         with gr.Row():
-                            gen_btn = gr.Button("▶️ Generar (Continuo)", variant="primary")
-                            skip_btn = gr.Button("⏭️ Skip")
-                            pause_btn = gr.Button("⏸️ Pause")
-                            stop_btn = gr.Button("⏹️ Stop", variant="stop")
+                            gen_btn = gr.Button("▶️ Generar (Continuo)", variant="primary", visible=True)
+                            stop_btn = gr.Button("⏹️ Stop", variant="stop", visible=False)
+                            skip_btn = gr.Button("⏭️ Skip", visible=False)
+                            pause_btn = gr.Button("⏸️ Pause", visible=False)
 
                         t2i_status = gr.Textbox(
                             label="Estado / Step en vivo",
@@ -924,12 +924,29 @@ def build_ui(
             outputs=[t2i_status, main_ckpt_dd, stage1_ckpt_dd, *lora_dropdowns],
         )
 
+        def _btns_running() -> tuple[Any, Any, Any, Any]:
+            return (
+                gr.update(visible=False),
+                gr.update(visible=True),
+                gr.update(visible=True),
+                gr.update(visible=True),
+            )
+
+        def _btns_idle() -> tuple[Any, Any, Any, Any]:
+            return (
+                gr.update(visible=True),
+                gr.update(visible=False),
+                gr.update(visible=False),
+                gr.update(visible=False, value="⏸️ Pause"),
+            )
+
         def run_continuous_loop(*args: Any):
             if controller.is_running:
                 yield (
                     gr.update(),
                     gr.update(),
                     "Ya hay un bucle activo. Usa Skip, Pause o Stop.",
+                    *_btns_running(),
                 )
                 return
 
@@ -938,12 +955,19 @@ def build_ui(
             gen_count = 0
 
             try:
+                yield (
+                    gr.update(),
+                    _format_gallery(controller.gallery_records),
+                    "▶️ Iniciando bucle continuo...",
+                    *_btns_running(),
+                )
                 while not controller.stop_event.is_set():
                     if controller.pause_event.is_set():
                         yield (
                             gr.update(),
                             _format_gallery(controller.gallery_records),
                             "⏸️ En pausa (modelo caliente en VRAM). Edita el prompt/parámetros y quita la pausa para continuar.",
+                            *_btns_running(),
                         )
                         time.sleep(0.25)
                         continue
@@ -968,6 +992,7 @@ def build_ui(
                                     gr.update(),
                                     _format_gallery(controller.gallery_records),
                                     f"⏸️ Pausado en Step {step}/{total_steps} — edita y reanuda.",
+                                    *_btns_running(),
                                 )
                                 time.sleep(0.2)
 
@@ -991,6 +1016,7 @@ def build_ui(
                                 frame,
                                 _format_gallery(controller.gallery_records),
                                 f"🧪 [DEMO] Imagen #{gen_count} | {stage_label} | Step {step}/{total_steps} | Seed {run_seed}",
+                                *_btns_running(),
                             )
                             time.sleep(0.12)
 
@@ -1001,6 +1027,7 @@ def build_ui(
                                 gr.update(),
                                 _format_gallery(controller.gallery_records),
                                 f"⏭️ Imagen #{gen_count} saltada. Generando siguiente...",
+                                *_btns_running(),
                             )
                             continue
 
@@ -1012,6 +1039,7 @@ def build_ui(
                             frame,
                             _format_gallery(controller.gallery_records),
                             f"✅ [DEMO] Imagen #{gen_count} guardada (Seed {run_seed}). Iniciando siguiente...",
+                            *_btns_running(),
                         )
                         continue
 
@@ -1096,6 +1124,7 @@ def build_ui(
                                 shared["preview"] if shared["preview"] is not None else gr.update(),
                                 _format_gallery(controller.gallery_records),
                                 f"Imagen #{gen_count} | Step {shared['step']}/{shared['max']} | Seed {run_seed}",
+                                *_btns_running(),
                             )
                             time.sleep(0.25)
 
@@ -1104,6 +1133,7 @@ def build_ui(
                                 gr.update(),
                                 _format_gallery(controller.gallery_records),
                                 f"❌ Error en ComfyUI: {shared['error']}",
+                                *_btns_idle(),
                             )
                             break
 
@@ -1114,6 +1144,7 @@ def build_ui(
                                 gr.update(),
                                 _format_gallery(controller.gallery_records),
                                 f"⏭️ Imagen #{gen_count} saltada. Generando siguiente...",
+                                *_btns_running(),
                             )
                             continue
 
@@ -1128,12 +1159,14 @@ def build_ui(
                                     img,
                                     _format_gallery(controller.gallery_records),
                                     f"✅ Imagen #{gen_count} lista (Seed {run_seed}). Iniciando siguiente...",
+                                    *_btns_running(),
                                 )
                     except Exception as exc:
                         yield (
                             gr.update(),
                             _format_gallery(controller.gallery_records),
                             f"❌ Error: {exc}",
+                            *_btns_idle(),
                         )
                         break
             finally:
@@ -1142,12 +1175,13 @@ def build_ui(
                     gr.update(),
                     _format_gallery(controller.gallery_records),
                     "⏹️ Detenido.",
+                    *_btns_idle(),
                 )
 
         gen_btn.click(
             fn=run_continuous_loop,
             inputs=t2i_param_inputs,
-            outputs=[preview_img, gallery, t2i_status],
+            outputs=[preview_img, gallery, t2i_status, gen_btn, stop_btn, skip_btn, pause_btn],
         )
 
         def on_skip() -> str:
@@ -1167,14 +1201,14 @@ def build_ui(
                 gr.update(value="⏸️ Pause"),
             )
 
-        def on_stop() -> tuple[str, Any]:
+        def on_stop() -> tuple[str, Any, Any, Any, Any]:
             controller.stop()
             client.interrupt()
-            return "⏹️ Deteniendo bucle...", gr.update(value="⏸️ Pause")
+            return ("⏹️ Deteniendo bucle...", *_btns_idle())
 
         skip_btn.click(fn=on_skip, inputs=[], outputs=[t2i_status])
         pause_btn.click(fn=on_pause_toggle, inputs=[], outputs=[t2i_status, pause_btn])
-        stop_btn.click(fn=on_stop, inputs=[], outputs=[t2i_status, pause_btn])
+        stop_btn.click(fn=on_stop, inputs=[], outputs=[t2i_status, gen_btn, stop_btn, skip_btn, pause_btn])
 
         def on_gallery_select(evt: gr.SelectData) -> str:
             idx = evt.index

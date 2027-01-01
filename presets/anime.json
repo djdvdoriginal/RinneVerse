@@ -11,5 +11,6 @@
   "default_scheduler": "karras",
   "default_quality": "Speed (30 steps)",
   "default_resolution": "3:4 — 896 × 1152 (Retrato SDXL)",
+  "default_prompt": "masterpiece, best quality, 1girl, solo, young woman, wavy dark hair, warm amber eyes, gentle smile, casual autumn sweater, standing on a sunlit balcony overlooking a vibrant city at golden hour, soft wind, depth of field, detailed background, clean lineart, cinematic lighting",
   "default_prompt_negative": "worst quality, low quality, bad anatomy, bad hands, extra digits, fewer digits, blurry, watermark, signature, text, artist name"
 }

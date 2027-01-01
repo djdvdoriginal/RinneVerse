@@ -19,5 +19,6 @@
   "default_scheduler": "karras",
   "default_quality": "Speed (30 steps)",
   "default_resolution": "3:4 — 896 × 1152 (Retrato SDXL)",
+  "default_prompt": "candid close-up portrait of a young woman in her mid 20s, natural light skin texture with light freckles, warm hazel eyes, wavy dark brown hair slightly messy, soft natural smile, wearing a cozy knit beige sweater, standing near a café window, shallow depth of field, golden hour natural window lighting, shot on 35mm lens, f/1.8, film grain, photorealistic, raw photo",
   "default_prompt_negative": "unrealistic, saturated, high contrast, big nose, painting, drawing, sketch, cartoon, anime, manga, render, CG, 3d, watermark, signature, label"
 }

@@ -274,6 +274,7 @@ def build_ui(
 
                         positive_in = gr.Textbox(
                             label="Prompt positivo",
+                            value=default_preset.get("default_prompt", ""),
                             placeholder="Ej: a person writing at a wooden desk, looking down at a notebook, cinematic lighting...",
                             lines=3,
                         )
@@ -604,6 +605,7 @@ def build_ui(
                     gr.update(),
                     gr.update(),
                     gr.update(),
+                    gr.update(),
                     *[gr.update() for _ in range(NUM_LORA_SLOTS * 3)],
                     "Preset no encontrado.",
                 )
@@ -622,9 +624,10 @@ def build_ui(
                     wt_updates.append(gr.update(value=0.8))
             return (
                 gr.update(value=p.get("default_model", "")),
+                gr.update(value=p.get("default_prompt", "")),
                 gr.update(value=p.get("default_prompt_negative", "")),
                 gr.update(value=float(p.get("default_cfg_scale", 3.0))),
-                gr.update(value=p.get("default_sampler", "dpmpp_2m_sde")),
+                gr.update(value=p.get("default_sampler", "dpmpp_2m_sde_gpu")),
                 gr.update(value=p.get("default_scheduler", "karras")),
                 gr.update(value=p.get("default_quality", "Speed (30 steps)")),
                 gr.update(value=p.get("default_resolution", "3:4 — 896 × 1152 (Retrato SDXL)")),
@@ -636,6 +639,7 @@ def build_ui(
 
         preset_outputs = [
             main_ckpt_dd,
+            positive_in,
             negative_in,
             cfg_sl,
             sampler_dd,

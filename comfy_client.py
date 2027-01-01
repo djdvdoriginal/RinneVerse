@@ -264,6 +264,7 @@ def build_sdxl_workflow(
     sampler_name: str,
     scheduler: str,
     seed: int,
+    clip_skip: int = 1,
     two_stage: bool = False,
     stage1_checkpoint: str = "",
     switch_step: int = 6,
@@ -405,6 +406,13 @@ def build_sdxl_workflow(
         title="Checkpoint Principal / Etapa 2",
     )
     main_model, main_clip = attach_loras([ckpt_main_id, 0], [ckpt_main_id, 1])
+    if int(clip_skip) > 1:
+        cs_id = add_node(
+            "CLIPSetLastLayer",
+            {"clip": main_clip, "stop_at_clip_layer": -int(clip_skip)},
+            title=f"CLIP Skip {clip_skip}",
+        )
+        main_clip = [cs_id, 0]
     main_pos = [
         add_node("CLIPTextEncode", {"text": positive, "clip": main_clip}, title="Positive Prompt"),
         0,
@@ -439,6 +447,13 @@ def build_sdxl_workflow(
             title="Checkpoint Etapa 1 (Pose/Concepto)",
         )
         s1_model, s1_clip = attach_loras([ckpt1_id, 0], [ckpt1_id, 1])
+        if int(clip_skip) > 1:
+            cs1_id = add_node(
+                "CLIPSetLastLayer",
+                {"clip": s1_clip, "stop_at_clip_layer": -int(clip_skip)},
+                title=f"CLIP Skip S1 {clip_skip}",
+            )
+            s1_clip = [cs1_id, 0]
         s1_pos = [
             add_node("CLIPTextEncode", {"text": positive, "clip": s1_clip}, title="S1 Positive"),
             0,

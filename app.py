@@ -163,6 +163,7 @@ def _collect_params(
     switch_step: int,
     seed: int,
     cfg: float,
+    clip_skip: int,
     sampler: str,
     scheduler: str,
     instantid_w: float,
@@ -199,6 +200,7 @@ def _collect_params(
         "switch_step": int(switch_step),
         "seed": int(seed) if seed is not None else -1,
         "cfg": float(cfg),
+        "clip_skip": int(clip_skip),
         "sampler": sampler,
         "scheduler": scheduler,
         "instantid_weight": float(instantid_w),
@@ -385,6 +387,13 @@ def build_ui(
                                     maximum=15.0,
                                     step=0.5,
                                     value=float(default_preset.get("default_cfg_scale", 6.0)),
+                                )
+                                clip_skip_sl = gr.Slider(
+                                    label="CLIP Skip",
+                                    minimum=1,
+                                    maximum=12,
+                                    step=1,
+                                    value=int(default_preset.get("default_clip_skip", 1)),
                                 )
                             with gr.Row():
                                 sampler_dd = gr.Dropdown(
@@ -619,6 +628,7 @@ def build_ui(
             switch_step_sl,
             seed_in,
             cfg_sl,
+            clip_skip_sl,
             sampler_dd,
             scheduler_dd,
             instantid_w_sl,
@@ -680,6 +690,7 @@ def build_ui(
                     gr.update(),
                     gr.update(),
                     gr.update(),
+                    gr.update(),
                     *[gr.update() for _ in range(NUM_LORA_SLOTS * 3)],
                     "Preset no encontrado.",
                 )
@@ -701,6 +712,7 @@ def build_ui(
                 gr.update(value=p.get("default_prompt", "")),
                 gr.update(value=p.get("default_prompt_negative", "")),
                 gr.update(value=float(p.get("default_cfg_scale", 3.0))),
+                gr.update(value=int(p.get("default_clip_skip", 1))),
                 gr.update(value=p.get("default_sampler", "dpmpp_2m_sde_gpu")),
                 gr.update(value=p.get("default_scheduler", "karras")),
                 gr.update(value=p.get("default_quality", "Speed (30 steps)")),
@@ -716,6 +728,7 @@ def build_ui(
             positive_in,
             negative_in,
             cfg_sl,
+            clip_skip_sl,
             sampler_dd,
             scheduler_dd,
             quality_radio,
@@ -900,6 +913,7 @@ def build_ui(
                             sampler_name=cfg_now["sampler"],
                             scheduler=cfg_now["scheduler"],
                             seed=run_seed,
+                            clip_skip=cfg_now["clip_skip"],
                             two_stage=cfg_now["two_stage"],
                             stage1_checkpoint=cfg_now["stage1_checkpoint"],
                             switch_step=cfg_now["switch_step"],

@@ -423,48 +423,9 @@ def build_sdxl_workflow(
             )
             face_img_ref = [batch_id, 0]
 
-    # Checkpoint principal (o Etapa 2 si two_stage está activo)
-    ckpt_main_id = add_node(
-        "CheckpointLoaderSimple",
-        {"ckpt_name": main_checkpoint},
-        title="Checkpoint Principal / Etapa 2",
-    )
-    main_model, main_clip = attach_loras([ckpt_main_id, 0], [ckpt_main_id, 1])
-    if int(clip_skip) > 1:
-        cs_id = add_node(
-            "CLIPSetLastLayer",
-            {"clip": main_clip, "stop_at_clip_layer": -int(clip_skip)},
-            title=f"CLIP Skip {clip_skip}",
-        )
-        main_clip = [cs_id, 0]
-    main_pos = [
-        add_node("CLIPTextEncode", {"text": positive, "clip": main_clip}, title="Positive Prompt"),
-        0,
-    ]
-    main_neg = [
-        add_node("CLIPTextEncode", {"text": negative, "clip": main_clip}, title="Negative Prompt"),
-        0,
-    ]
-
-    if face_img_ref is not None:
-        main_model, main_pos, main_neg = apply_identity(main_model, main_pos, main_neg, face_img_ref)
-
-    if freeu_enabled:
-        freeu_id = add_node(
-            "FreeU_V2",
-            {
-                "model": main_model,
-                "b1": float(freeu_b1),
-                "b2": float(freeu_b2),
-                "s1": float(freeu_s1),
-                "s2": float(freeu_s2),
-            },
-            title="FreeU_V2",
-        )
-        main_model = [freeu_id, 0]
-
     if two_stage and stage1_checkpoint:
         split = max(1, min(int(switch_step), int(steps) - 1))
+        # Ejecuta Etapa 1 completamente antes de cargar Etapa 2 (evita doble checkpoint simultáneo en RAM).
         ckpt1_id = add_node(
             "CheckpointLoaderSimple",
             {"ckpt_name": stage1_checkpoint},
@@ -505,6 +466,45 @@ def build_sdxl_workflow(
             },
             title="Etapa 1: Concepto / Pose",
         )
+
+        # Ahora carga Etapa 2 (Realista) + Identidad
+        ckpt_main_id = add_node(
+            "CheckpointLoaderSimple",
+            {"ckpt_name": main_checkpoint},
+            title="Checkpoint Principal / Etapa 2",
+        )
+        main_model, main_clip = attach_loras([ckpt_main_id, 0], [ckpt_main_id, 1])
+        if int(clip_skip) > 1:
+            cs_id = add_node(
+                "CLIPSetLastLayer",
+                {"clip": main_clip, "stop_at_clip_layer": -int(clip_skip)},
+                title=f"CLIP Skip {clip_skip}",
+            )
+            main_clip = [cs_id, 0]
+        main_pos = [
+            add_node("CLIPTextEncode", {"text": positive, "clip": main_clip}, title="Positive Prompt"),
+            0,
+        ]
+        main_neg = [
+            add_node("CLIPTextEncode", {"text": negative, "clip": main_clip}, title="Negative Prompt"),
+            0,
+        ]
+        if face_img_ref is not None:
+            main_model, main_pos, main_neg = apply_identity(main_model, main_pos, main_neg, face_img_ref)
+        if freeu_enabled:
+            freeu_id = add_node(
+                "FreeU_V2",
+                {
+                    "model": main_model,
+                    "b1": float(freeu_b1),
+                    "b2": float(freeu_b2),
+                    "s1": float(freeu_s1),
+                    "s2": float(freeu_s2),
+                },
+                title="FreeU_V2",
+            )
+            main_model = [freeu_id, 0]
+
         final_sampler = add_node(
             "KSamplerAdvanced",
             {
@@ -525,6 +525,44 @@ def build_sdxl_workflow(
             title="Etapa 2: Realismo / Rostro",
         )
     else:
+        # Checkpoint único (modo normal)
+        ckpt_main_id = add_node(
+            "CheckpointLoaderSimple",
+            {"ckpt_name": main_checkpoint},
+            title="Checkpoint Principal / Etapa 2",
+        )
+        main_model, main_clip = attach_loras([ckpt_main_id, 0], [ckpt_main_id, 1])
+        if int(clip_skip) > 1:
+            cs_id = add_node(
+                "CLIPSetLastLayer",
+                {"clip": main_clip, "stop_at_clip_layer": -int(clip_skip)},
+                title=f"CLIP Skip {clip_skip}",
+            )
+            main_clip = [cs_id, 0]
+        main_pos = [
+            add_node("CLIPTextEncode", {"text": positive, "clip": main_clip}, title="Positive Prompt"),
+            0,
+        ]
+        main_neg = [
+            add_node("CLIPTextEncode", {"text": negative, "clip": main_clip}, title="Negative Prompt"),
+            0,
+        ]
+        if face_img_ref is not None:
+            main_model, main_pos, main_neg = apply_identity(main_model, main_pos, main_neg, face_img_ref)
+        if freeu_enabled:
+            freeu_id = add_node(
+                "FreeU_V2",
+                {
+                    "model": main_model,
+                    "b1": float(freeu_b1),
+                    "b2": float(freeu_b2),
+                    "s1": float(freeu_s1),
+                    "s2": float(freeu_s2),
+                },
+                title="FreeU_V2",
+            )
+            main_model = [freeu_id, 0]
+
         final_sampler = add_node(
             "KSampler",
             {

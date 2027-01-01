@@ -682,6 +682,7 @@ def build_ui(
                             label="Estado I2V",
                             value="Listo — usa Wan 2.2 Remix v3 GGUF (High/Low). Envía una imagen desde T2I o Galería.",
                             interactive=False,
+                            lines=2,
                         )
                     with gr.Column(scale=5):
                         i2v_video_out = gr.Video(label="Video generado")
@@ -1369,6 +1370,11 @@ def build_ui(
         )
 
         # ---- I2V (Wan 2.2) ----
+        def _fmt_mmss(seconds: float) -> str:
+            sec = max(0, int(seconds))
+            m, s = divmod(sec, 60)
+            return f"{m:02d}:{s:02d}"
+
         def run_i2v(
             img_path: str | None,
             positive: str,
@@ -1382,16 +1388,23 @@ def build_ui(
             shift: float,
             seed: int,
             free_vram: bool,
-        ) -> tuple[Any, str]:
+        ):
             if not img_path:
-                return None, "Sube o envía una imagen de entrada primero."
+                yield None, "Sube o envía una imagen de entrada primero."
+                return
             if not client.is_alive():
-                return None, f"ComfyUI no está conectado en {client.base_url}."
+                yield None, f"ComfyUI no está conectado en {client.base_url}."
+                return
 
             try:
+                t_start = time.monotonic()
                 if free_vram:
+                    yield gr.update(), "🧹 Liberando VRAM de SDXL antes de cargar Wan 2.2..."
                     client.free_memory()
+
+                yield gr.update(), "📤 Subiendo imagen de entrada a ComfyUI..."
                 uploaded_name = client.upload_image(img_path)
+
                 if WAN_TEMPLATE_PATH.exists():
                     wf, actual_seed = load_and_patch_wan_workflow(
                         WAN_TEMPLATE_PATH,
@@ -1420,16 +1433,88 @@ def build_ui(
                         shift=float(shift),
                         seed=int(seed),
                     )
-                results = client.run_workflow(wf)
-                for item in results:
+
+                node_titles = {
+                    nid: (node.get("_meta", {}).get("title") or node.get("class_type") or f"Nodo {nid}")
+                    for nid, node in wf.items()
+                }
+
+                shared: dict[str, Any] = {
+                    "stage": "Preparando workflow...",
+                    "step": 0,
+                    "max": int(steps),
+                    "stage_start": time.monotonic(),
+                    "last_node": "",
+                    "results": [],
+                    "error": None,
+                    "done": False,
+                }
+
+                def _on_progress(val: int, mx: int, node: str) -> None:
+                    if node and node != shared["last_node"]:
+                        shared["last_node"] = node
+                        shared["stage"] = node_titles.get(node, f"Nodo {node}")
+                        shared["stage_start"] = time.monotonic()
+                        shared["step"] = 0
+                    if mx > 0:
+                        shared["step"] = val
+                        shared["max"] = mx
+
+                def _worker() -> None:
+                    try:
+                        shared["results"] = client.run_workflow(
+                            wf,
+                            on_progress=_on_progress,
+                        )
+                    except Exception as exc:
+                        shared["error"] = str(exc)
+                    finally:
+                        shared["done"] = True
+
+                t = threading.Thread(target=_worker, daemon=True)
+                t.start()
+
+                while not shared["done"]:
+                    elapsed = time.monotonic() - t_start
+                    elapsed_str = _fmt_mmss(elapsed)
+                    step = shared["step"]
+                    mx = shared["max"]
+                    stage = shared["stage"]
+                    if mx > 0 and step > 0:
+                        stage_elapsed = time.monotonic() - shared["stage_start"]
+                        eta_sec = (stage_elapsed / step) * max(0, mx - step)
+                        eta_str = _fmt_mmss(eta_sec)
+                        msg = (
+                            f"🎬 {stage} | Step {step}/{mx}\n"
+                            f"⏱️ Transcurrido: {elapsed_str} | ⏳ ETA etapa: {eta_str} | Seed: {actual_seed}"
+                        )
+                    else:
+                        msg = (
+                            f"🎬 {stage}\n"
+                            f"⏱️ Transcurrido: {elapsed_str} | ⏳ ETA: calculando... | Seed: {actual_seed}"
+                        )
+                    yield gr.update(), msg
+                    time.sleep(0.5)
+
+                total_str = _fmt_mmss(time.monotonic() - t_start)
+                if shared["error"]:
+                    yield None, f"❌ Error en I2V tras {total_str}: {shared['error']}"
+                    return
+
+                for item in shared["results"]:
                     if item["kind"] == "video":
                         suffix = Path(item["filename"]).suffix or ".mp4"
                         out_path = OUTPUTS_DIR / f"rv_i2v_{int(time.time() * 1000)}_{actual_seed}{suffix}"
                         out_path.write_bytes(item["bytes"])
-                        return str(out_path), f"✅ Video generado (Seed {actual_seed}) — guardado en {out_path.name}"
-                return None, "ComfyUI terminó pero no devolvió ningún archivo de video."
+                        yield (
+                            str(out_path),
+                            f"✅ Video generado en {total_str} (Seed {actual_seed}) — guardado en {out_path.name}",
+                        )
+                        return
+
+                yield None, f"ComfyUI terminó en {total_str} pero no devolvió ningún archivo de video."
             except Exception as exc:
-                return None, f"❌ Error en I2V: {exc}"
+                yield None, f"❌ Error en I2V: {exc}"
 
         def download_wan_models(
             manual_token: str,

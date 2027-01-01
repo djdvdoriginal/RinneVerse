@@ -56,6 +56,13 @@ SAMPLERS = ["dpmpp_2m", "dpmpp_2m_sde", "dpmpp_2m_sde_gpu", "euler", "euler_ance
 SCHEDULERS = ["karras", "normal", "simple", "exponential", "sgm_uniform"]
 NUM_LORA_SLOTS = 5
 CUSTOM_CSS = """
+/* Oculta el botón Compartir de las galerías */
+button[aria-label*="Share" i],
+button[title*="Share" i],
+button[aria-label*="Compartir" i],
+button[title*="Compartir" i] {
+    display: none !important;
+}
 /* Evita el glitch de cerrar la vista previa mientras está en pantalla completa */
 :fullscreen button[aria-label="Close"],
 :fullscreen button[title="Close"],
@@ -86,7 +93,9 @@ CUSTOM_JS = """
     roots.forEach((el) => {
       el.querySelectorAll('button').forEach((btn) => {
         const label = ((btn.getAttribute('aria-label') || '') + ' ' + (btn.getAttribute('title') || '')).toLowerCase();
-        if (label.includes('close') || label.includes('cerrar')) {
+        if (label.includes('share') || label.includes('compartir')) {
+          btn.style.display = 'none';
+        } else if (label.includes('close') || label.includes('cerrar')) {
           btn.style.display = fs ? 'none' : '';
         }
       });

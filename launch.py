@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent
-DEFAULT_COMFY_REPO = "https://github.com/elmerotrikitrakatelas-bit/ComfyUI.git"
+DEFAULT_COMFY_REPO = "https://github.com/comfyanonymous/ComfyUI.git"
 
 
 def is_colab() -> bool:

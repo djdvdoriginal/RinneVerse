@@ -1336,6 +1336,7 @@ def build_ui(
                                 label="Buscar tag o descripción",
                                 placeholder="Ej: tsurime, kimono, ojos, luz...",
                                 elem_id="sf-pg-search",
+                                interactive=True,
                                 scale=4,
                             )
                             pg_reload_btn = gr.Button("🔄 Recargar JSON", scale=1)
@@ -1345,18 +1346,21 @@ def build_ui(
                             label="1. Calidad y Estilo — Custom",
                             placeholder="Opcional: tags extra de calidad o estilo...",
                             lines=1,
+                            interactive=True,
                             elem_id="sf-pg-custom-calidad",
                         )
                         pg_custom_sujeto = gr.Textbox(
                             label="2. Sujeto / Personaje principal y rasgos — Custom (texto libre)",
                             placeholder="Ej: 1girl, long dark wavy hair, warm amber eyes, subtle smile...",
                             lines=2,
+                            interactive=True,
                             elem_id="sf-pg-custom-sujeto",
                         )
                         pg_custom_accion = gr.Textbox(
                             label="3. Acción / Pose y encuadre — Custom",
                             placeholder="Opcional: pose o ángulo personalizado...",
                             lines=1,
+                            interactive=True,
                             elem_id="sf-pg-custom-accion",
                         )
                         with gr.Row():
@@ -1364,12 +1368,14 @@ def build_ui(
                                 label="4. Personaje secundario — Custom (texto libre)",
                                 placeholder="Opcional: describe al 2º personaje...",
                                 lines=1,
+                                interactive=True,
                                 elem_id="sf-pg-custom-secundario",
                                 scale=3,
                             )
                             pg_break_chk = gr.Checkbox(
                                 label="BREAK",
                                 value=False,
+                                interactive=True,
                                 elem_id="sf-pg-break",
                                 scale=1,
                             )
@@ -1377,12 +1383,14 @@ def build_ui(
                             label="5. Lugar e iluminación — Custom",
                             placeholder="Opcional: detalles del fondo o luz...",
                             lines=1,
+                            interactive=True,
                             elem_id="sf-pg-custom-lugar",
                         )
                         pg_custom_extras = gr.Textbox(
                             label="6. Extras / Énfasis (al final) — Custom",
                             placeholder="Opcional: tags finales o repetidos para reforzar...",
                             lines=1,
+                            interactive=True,
                             elem_id="sf-pg-custom-extras",
                         )
                         gr.Markdown("**Tags seleccionados (pesos `-` / `+` / `×`)**")
@@ -1393,6 +1401,7 @@ def build_ui(
                             label="Prompt armado (orden automático)",
                             placeholder="Aquí se construye tu prompt...",
                             lines=5,
+                            interactive=True,
                             elem_id="sf-pg-output",
                         )
                         with gr.Row():
@@ -1417,6 +1426,7 @@ def build_ui(
                                 label="Prompt negativo armado",
                                 placeholder="Haz clic en los tags de la izquierda...",
                                 lines=4,
+                                interactive=True,
                                 elem_id="sf-pg-neg-output",
                             )
                             with gr.Row():

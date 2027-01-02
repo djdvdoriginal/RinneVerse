@@ -297,10 +297,12 @@ CUSTOM_JS = """
     'sf-pg-custom-extras',
   ];
 
-  const state = (window._sfPgState = window._sfPgState || { selected: [] });
+  const state = (window._sfPgState = window._sfPgState || { selected: [], negSelected: [] });
 
   const getFieldEl = (containerId) =>
-    document.querySelector(`#${containerId} textarea, #${containerId} input[type="text"], #${containerId} input:not([type])`);
+    document.querySelector(
+      `#${containerId} textarea:not([aria-hidden="true"]), #${containerId} textarea, #${containerId} input[type="text"], #${containerId} input:not([type])`
+    );
 
   const emitText = (el, val) => {
     if (!el) return;
@@ -457,16 +459,18 @@ CUSTOM_JS = """
       e.preventDefault();
       const tag = (negBtn.getAttribute('data-tag') || '').trim();
       const ta = getFieldEl('sf-pg-neg-output');
-      if (!tag || !ta) return;
-      const tags = (ta.value || '').split(',').map((t) => t.trim()).filter(Boolean);
-      const idx = tags.findIndex((t) => t.toLowerCase() === tag.toLowerCase());
+      if (!tag) return;
+      if (!Array.isArray(state.negSelected)) state.negSelected = [];
+      const idx = state.negSelected.findIndex((t) => t.toLowerCase() === tag.toLowerCase());
       if (idx >= 0) {
-        tags.splice(idx, 1);
+        state.negSelected.splice(idx, 1);
       } else {
-        tags.push(tag);
+        state.negSelected.push(tag);
       }
-      emitText(ta, tags.join(', '));
-      const activeSet = new Set(tags.map((t) => t.toLowerCase()));
+      if (ta) {
+        emitText(ta, state.negSelected.join(', '));
+      }
+      const activeSet = new Set(state.negSelected.map((t) => t.toLowerCase()));
       document.querySelectorAll('.sf-neg-chip').forEach((chip) => {
         chip.classList.toggle('active', activeSet.has((chip.getAttribute('data-tag') || '').toLowerCase()));
       });
@@ -492,6 +496,7 @@ CUSTOM_JS = """
   });
 
   window._sfPgClearNeg = () => {
+    state.negSelected = [];
     emitText(getFieldEl('sf-pg-neg-output'), '');
     document.querySelectorAll('.sf-neg-chip.active').forEach((chip) => chip.classList.remove('active'));
   };

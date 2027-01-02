@@ -765,6 +765,10 @@ def _collect_params(
     resolution_label: str,
     quality_label: str,
     face_image: str | None,
+    face_crop_enabled: bool,
+    face_crop_x: float,
+    face_crop_y: float,
+    face_crop_zoom: float,
     two_stage: bool,
     stage1_ckpt: str,
     switch_step: int,
@@ -802,6 +806,10 @@ def _collect_params(
         "quality_label": quality_label,
         "steps": steps,
         "face_image": face_image,
+        "face_crop_enabled": bool(face_crop_enabled),
+        "face_crop_x": float(face_crop_x),
+        "face_crop_y": float(face_crop_y),
+        "face_crop_zoom": float(face_crop_zoom),
         "two_stage": bool(two_stage),
         "stage1_checkpoint": stage1_ckpt,
         "switch_step": int(switch_step),
@@ -827,6 +835,39 @@ def _save_output_image(img: Image.Image, seed: int) -> str:
     path = OUTPUTS_DIR / f"rv_{int(time.time() * 1000)}_{seed}.png"
     img.save(path)
     return str(path)
+
+
+def crop_face_to_square(
+    image_path: str,
+    x_pct: float = 50.0,
+    y_pct: float = 25.0,
+    zoom: float = 1.0,
+    out_size: int = 1024,
+) -> str:
+    """Recorta una foto de rostro a cuadrado 1:1 con encuadre (X%, Y%) y zoom ajustables."""
+    p = Path(image_path)
+    if not p.exists():
+        return image_path
+    with Image.open(p) as im:
+        im = im.convert("RGB")
+        w, h = im.size
+        base_side = min(w, h)
+        z = max(1.0, min(float(zoom), 3.0))
+        side = max(16, int(round(base_side / z)))
+        max_x = max(0, w - side)
+        max_y = max(0, h - side)
+        left = int(round(max_x * max(0.0, min(float(x_pct) / 100.0, 1.0))))
+        top = int(round(max_y * max(0.0, min(float(y_pct) / 100.0, 1.0))))
+        cropped = im.crop((left, top, left + side, top + side))
+        if cropped.size[0] != out_size:
+            cropped = cropped.resize((out_size, out_size), Image.LANCZOS)
+        crop_dir = Path(tempfile.gettempdir()) / "rv_face_crops"
+        crop_dir.mkdir(parents=True, exist_ok=True)
+        key = f"{p.stem}_{p.stat().st_size}_{int(p.stat().st_mtime)}_{int(x_pct)}_{int(y_pct)}_{int(round(z * 100))}.png"
+        out_path = crop_dir / key
+        if not out_path.exists():
+            cropped.save(out_path, format="PNG")
+        return str(out_path)
 
 
 def extract_face_images(inputs: Any) -> list[str]:
@@ -1035,6 +1076,39 @@ def build_ui(
                             file_count="multiple",
                             file_types=["image", ".zip"],
                         )
+                        with gr.Accordion("✂️ Ajustar recorte cuadrado (1:1) del rostro", open=False):
+                            face_crop_enabled_chk = gr.Checkbox(
+                                label="Recortar a cuadrado 1:1 antes de enviar a InstantID / FaceID",
+                                value=True,
+                            )
+                            face_crop_preview = gr.Image(
+                                label="Vista previa del recorte cuadrado",
+                                type="filepath",
+                                height=220,
+                                interactive=False,
+                            )
+                            with gr.Row():
+                                face_crop_x_sl = gr.Slider(
+                                    label="Posición X (%)",
+                                    minimum=0,
+                                    maximum=100,
+                                    step=1,
+                                    value=50,
+                                )
+                                face_crop_y_sl = gr.Slider(
+                                    label="Posición Y (%)",
+                                    minimum=0,
+                                    maximum=100,
+                                    step=1,
+                                    value=25,
+                                )
+                                face_crop_zoom_sl = gr.Slider(
+                                    label="Zoom",
+                                    minimum=1.0,
+                                    maximum=3.0,
+                                    step=0.05,
+                                    value=1.0,
+                                )
 
                         demo_mode_chk = gr.Checkbox(
                             label="Modo simulación (sin GPU, para probar la UI en local)",
@@ -1425,6 +1499,10 @@ def build_ui(
             resolution_dd,
             quality_radio,
             face_image_in,
+            face_crop_enabled_chk,
+            face_crop_x_sl,
+            face_crop_y_sl,
+            face_crop_zoom_sl,
             two_stage_chk,
             stage1_ckpt_dd,
             switch_step_sl,
@@ -1453,6 +1531,27 @@ def build_ui(
         for comp in t2i_param_inputs:
             if hasattr(comp, "change"):
                 comp.change(fn=sync_live_params, inputs=t2i_param_inputs, outputs=[])
+
+        def update_face_crop_preview(
+            files: Any,
+            enabled: bool,
+            x_pct: float,
+            y_pct: float,
+            zoom: float,
+        ) -> str | None:
+            paths = extract_face_images(files)
+            if not paths:
+                return None
+            if not enabled:
+                return paths[0]
+            return crop_face_to_square(paths[0], x_pct=x_pct, y_pct=y_pct, zoom=zoom)
+
+        for fc_comp in (face_image_in, face_crop_enabled_chk, face_crop_x_sl, face_crop_y_sl, face_crop_zoom_sl):
+            fc_comp.change(
+                fn=update_face_crop_preview,
+                inputs=[face_image_in, face_crop_enabled_chk, face_crop_x_sl, face_crop_y_sl, face_crop_zoom_sl],
+                outputs=[face_crop_preview],
+            )
 
         def on_quality_change(quality_label: str, current_switch: int) -> Any:
             total = QUALITY_PRESETS.get(quality_label, 30)
@@ -1792,13 +1891,23 @@ def build_ui(
                     try:
                         face_names: list[str] = []
                         for fpath in extract_face_images(cfg_now["face_image"]):
-                            st = Path(fpath).stat()
-                            cache_key = (fpath, st.st_size, int(st.st_mtime))
+                            effective_path = (
+                                crop_face_to_square(
+                                    fpath,
+                                    x_pct=cfg_now["face_crop_x"],
+                                    y_pct=cfg_now["face_crop_y"],
+                                    zoom=cfg_now["face_crop_zoom"],
+                                )
+                                if cfg_now["face_crop_enabled"]
+                                else fpath
+                            )
+                            st = Path(effective_path).stat()
+                            cache_key = (effective_path, st.st_size, int(st.st_mtime))
                             cached = controller.uploaded_face_cache.get(cache_key)
                             if cached:
                                 face_names.append(cached)
                             else:
-                                uploaded = client.upload_image(fpath)
+                                uploaded = client.upload_image(effective_path)
                                 controller.uploaded_face_cache[cache_key] = uploaded
                                 face_names.append(uploaded)
 

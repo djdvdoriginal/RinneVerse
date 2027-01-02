@@ -1047,6 +1047,38 @@ def _probe_video_size(video_path: str) -> tuple[int, int]:
         return 480, 704
 
 
+def get_video_thumbnail(video_path: str) -> str:
+    """Genera/cachea una miniatura PNG de un video con ffmpeg para mostrarla en la galería."""
+    p = Path(video_path)
+    if not p.exists() or not shutil.which("ffmpeg"):
+        return ""
+    thumb_dir = Path(tempfile.gettempdir()) / "rv_vid_thumbs"
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    key = f"{p.stem}_{p.stat().st_size}_{int(p.stat().st_mtime)}.jpg"
+    out_path = thumb_dir / key
+    if out_path.exists():
+        return str(out_path)
+    cmd = [
+        "ffmpeg", "-y", "-i", str(p),
+        "-vframes", "1", "-q:v", "4", "-vf", "scale=320:-2", str(out_path),
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if res.returncode == 0 and out_path.exists():
+        return str(out_path)
+    return ""
+
+
+def build_video_gallery(video_paths: list[str], numbered: bool = False) -> list[tuple[str, str]]:
+    items: list[tuple[str, str]] = []
+    for idx, vp in enumerate(video_paths, start=1):
+        thumb = get_video_thumbnail(vp)
+        name = Path(vp).name
+        label = f"#{idx} {name}" if numbered else name
+        if thumb:
+            items.append((thumb, label))
+    return items
+
+
 def stitch_videos(
     video_paths: list[str],
     trim_frames: int = 1,
@@ -1658,21 +1690,34 @@ def build_ui(
             with gr.Tab("🎞️ Unir Videos", id="tab_merge") as merge_tab:
                 gr.Markdown(
                     "Une varios clips `.mp4` en un solo video continuo con **ffmpeg** (sin usar GPU). "
-                    "Recortar 1–4 frames al inicio del clip siguiente ayuda a eliminar el frame duplicado y la mini pausa."
+                    "Haz clic en cualquier miniatura de **`outputs/`** o arrastra videos **uno por uno** (la caja se limpia sola para el siguiente)."
                 )
                 with gr.Row():
                     with gr.Column(scale=5):
-                        merge_refresh_btn = gr.Button("🔄 Actualizar lista de outputs/")
-                        merge_choices_dd = gr.Dropdown(
-                            label="Clips guardados en outputs/ (se unen en el orden que los elijas)",
-                            choices=scan_output_videos(OUTPUTS_DIR),
-                            multiselect=True,
+                        merge_refresh_btn = gr.Button("🔄 Actualizar videos de outputs/")
+                        merge_outputs_gal = gr.Gallery(
+                            label="Videos disponibles en outputs/ (clic para agregar a la cola)",
+                            value=build_video_gallery(scan_output_videos(OUTPUTS_DIR)),
+                            columns=3,
+                            height=240,
+                            object_fit="contain",
+                            allow_preview=False,
                         )
                         merge_upload = gr.File(
-                            label="O sube videos .mp4 sueltos (opcional, se agregan al final)",
+                            label="Arrastra o sube videos .mp4 aquí (uno por uno o varios — se agregan a la cola)",
                             file_count="multiple",
                             file_types=["video"],
                         )
+                        merge_queue_gal = gr.Gallery(
+                            label="Cola para unir (en orden #1 → #2 → ...)",
+                            columns=4,
+                            height=180,
+                            object_fit="contain",
+                            allow_preview=False,
+                        )
+                        with gr.Row():
+                            merge_undo_btn = gr.Button("↩️ Quitar último")
+                            merge_clear_btn = gr.Button("🗑️ Limpiar cola")
                         with gr.Row():
                             merge_trim_sl = gr.Slider(
                                 label="Recortar inicio del clip siguiente (frames)",
@@ -1688,10 +1733,10 @@ def build_ui(
                                 step=0.05,
                                 value=0.0,
                             )
-                        merge_btn = gr.Button("🔗 Unir en 1 video", variant="primary")
+                        merge_btn = gr.Button("🔗 Unir cola en 1 video", variant="primary")
                         merge_status = gr.Textbox(label="Estado", interactive=False, lines=2)
                     with gr.Column(scale=5):
-                        merge_video_out = gr.Video(label="Video unido")
+                        merge_video_out = gr.Video(label="Video unido / Vista previa")
 
             # ================================================================
             # PESTAÑA 3: GALERÍA DEDICADA (OUTPUT)
@@ -2900,29 +2945,105 @@ def build_ui(
         )
 
         # ---- Unir Videos ----
-        def refresh_merge_videos() -> Any:
-            return gr.update(choices=scan_output_videos(OUTPUTS_DIR))
+        merge_state: dict[str, Any] = {
+            "available": scan_output_videos(OUTPUTS_DIR),
+            "queue": [],
+        }
+
+        def refresh_merge_videos() -> tuple[Any, Any]:
+            paths = scan_output_videos(OUTPUTS_DIR)
+            merge_state["available"] = paths
+            return build_video_gallery(paths), f"🔄 {len(paths)} video(s) en outputs/."
+
+        def on_merge_pick_output(evt: gr.SelectData) -> tuple[Any, Any, str]:
+            idx = evt.index
+            if isinstance(idx, (list, tuple)):
+                idx = idx[0]
+            idx = int(idx)
+            avail = merge_state["available"]
+            if 0 <= idx < len(avail):
+                chosen = avail[idx]
+                merge_state["queue"].append(chosen)
+                return (
+                    build_video_gallery(merge_state["queue"], numbered=True),
+                    chosen,
+                    f"➕ Agregado #{len(merge_state['queue'])}: {Path(chosen).name}",
+                )
+            return gr.update(), gr.update(), "Selección inválida."
+
+        def on_merge_upload_add(uploaded_files: Any) -> tuple[Any, Any, Any, str]:
+            if not uploaded_files:
+                return gr.update(), gr.update(), None, gr.update()
+            added = 0
+            last_path = None
+            for x in uploaded_files:
+                p = x["name"] if isinstance(x, dict) and "name" in x else getattr(x, "name", str(x))
+                if p and Path(p).exists():
+                    merge_state["queue"].append(p)
+                    last_path = p
+                    added += 1
+            if added == 0:
+                return gr.update(), gr.update(), None, "No se pudieron leer los videos subidos."
+            # Devuelve None en merge_upload para dejar la caja limpia y aceptar el siguiente drag & drop.
+            return (
+                build_video_gallery(merge_state["queue"], numbered=True),
+                last_path if last_path else gr.update(),
+                None,
+                f"➕ {added} video(s) agregados (total en cola: {len(merge_state['queue'])}). Ya puedes arrastrar otro.",
+            )
+
+        def on_merge_undo() -> tuple[Any, str]:
+            if not merge_state["queue"]:
+                return [], "La cola ya está vacía."
+            removed = merge_state["queue"].pop()
+            return (
+                build_video_gallery(merge_state["queue"], numbered=True),
+                f"↩️ Quitado: {Path(removed).name} (quedan {len(merge_state['queue'])}).",
+            )
+
+        def on_merge_clear() -> tuple[Any, str]:
+            merge_state["queue"] = []
+            return [], "🗑️ Cola limpiada."
+
+        def on_merge_preview_queue(evt: gr.SelectData) -> Any:
+            idx = evt.index
+            if isinstance(idx, (list, tuple)):
+                idx = idx[0]
+            idx = int(idx)
+            q = merge_state["queue"]
+            if 0 <= idx < len(q):
+                return q[idx]
+            return gr.update()
 
         def run_merge(
-            selected_paths: list[str] | None,
-            uploaded_files: Any,
             trim_frames: int,
             crossfade_sec: float,
         ) -> tuple[Any, str]:
-            all_paths = list(selected_paths or [])
-            if uploaded_files:
-                for x in uploaded_files:
-                    p = x["name"] if isinstance(x, dict) and "name" in x else getattr(x, "name", str(x))
-                    if p:
-                        all_paths.append(p)
-            out_path, msg = stitch_videos(all_paths, trim_frames=int(trim_frames), crossfade_sec=float(crossfade_sec))
+            out_path, msg = stitch_videos(
+                list(merge_state["queue"]),
+                trim_frames=int(trim_frames),
+                crossfade_sec=float(crossfade_sec),
+            )
             return out_path, msg
 
-        merge_refresh_btn.click(fn=refresh_merge_videos, inputs=[], outputs=[merge_choices_dd])
-        merge_tab.select(fn=refresh_merge_videos, inputs=[], outputs=[merge_choices_dd])
+        merge_refresh_btn.click(fn=refresh_merge_videos, inputs=[], outputs=[merge_outputs_gal, merge_status])
+        merge_tab.select(fn=refresh_merge_videos, inputs=[], outputs=[merge_outputs_gal, merge_status])
+        merge_outputs_gal.select(
+            fn=on_merge_pick_output,
+            inputs=[],
+            outputs=[merge_queue_gal, merge_video_out, merge_status],
+        )
+        merge_upload.upload(
+            fn=on_merge_upload_add,
+            inputs=[merge_upload],
+            outputs=[merge_queue_gal, merge_video_out, merge_upload, merge_status],
+        )
+        merge_queue_gal.select(fn=on_merge_preview_queue, inputs=[], outputs=[merge_video_out])
+        merge_undo_btn.click(fn=on_merge_undo, inputs=[], outputs=[merge_queue_gal, merge_status])
+        merge_clear_btn.click(fn=on_merge_clear, inputs=[], outputs=[merge_queue_gal, merge_status])
         merge_btn.click(
             fn=run_merge,
-            inputs=[merge_choices_dd, merge_upload, merge_trim_sl, merge_fade_sl],
+            inputs=[merge_trim_sl, merge_fade_sl],
             outputs=[merge_video_out, merge_status],
         )
 

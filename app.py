@@ -1508,6 +1508,7 @@ def build_ui(
                             i2v_cfg = gr.Number(label="CFG", value=1.0)
                             i2v_shift = gr.Number(label="Shift", value=5.0)
                             i2v_seed = gr.Number(label="Seed (-1 = aleatoria)", value=-1, precision=0)
+                    with gr.Column(scale=5):
                         i2v_free_vram = gr.Checkbox(
                             label="Liberar VRAM de SDXL antes de generar (recomendado en Colab T4)",
                             value=True,
@@ -1522,7 +1523,6 @@ def build_ui(
                             interactive=False,
                             lines=2,
                         )
-                    with gr.Column(scale=5):
                         i2v_video_out = gr.Video(label="Video generado")
 
             # ================================================================

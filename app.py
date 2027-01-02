@@ -533,9 +533,37 @@ CUSTOM_JS = """
     }
   });
 
+  const getAllNegTags = () => {
+    const out = [];
+    const seen = new Set();
+    document.querySelectorAll('.sf-neg-btn').forEach((btn) => {
+      const t = (btn.getAttribute('data-tag') || '').trim();
+      const k = t.toLowerCase();
+      if (t && !seen.has(k)) {
+        seen.add(k);
+        out.push(t);
+      }
+    });
+    return out;
+  };
+
+  const syncNegUI = () => {
+    const activeSet = new Set(state.negSelected.map((t) => t.toLowerCase()));
+    document.querySelectorAll('.sf-neg-chip').forEach((chip) => {
+      chip.classList.toggle('active', activeSet.has((chip.getAttribute('data-tag') || '').toLowerCase()));
+    });
+    const ta = getFieldEl('sf-pg-neg-output');
+    if (ta) emitText(ta, state.negSelected.join(', '));
+  };
+
   setTimeout(() => {
     renderWeights();
     syncChips();
+    if (!state.negInitialized) {
+      state.negInitialized = true;
+      state.negSelected = getAllNegTags();
+    }
+    syncNegUI();
   }, 300);
 """
 WORKFLOWS_DIR = Path(__file__).resolve().parent / "workflows"
@@ -1347,6 +1375,24 @@ def build_ui(
                             pg_reload_btn = gr.Button("🔄 Recargar JSON", scale=1)
                         pg_board = gr.HTML(value=render_prompt_tags_html(load_prompt_tags()))
                     with gr.Column(scale=5):
+                        pg_output = gr.Textbox(
+                            label="Prompt positivo armado (orden automático)",
+                            placeholder="Aquí se construye tu prompt...",
+                            lines=4,
+                            interactive=True,
+                            elem_id="sf-pg-output",
+                        )
+                        with gr.Row():
+                            pg_send_btn = gr.Button("📤 Enviar a T2I (SDXL)", variant="primary")
+                            pg_append_btn = gr.Button("➕ Agregar a T2I")
+                        with gr.Row():
+                            pg_clear_tags_btn = gr.Button("🧹 Limpiar tags")
+                            pg_clear_all_btn = gr.Button("🗑️ Limpiar todo")
+                        pg_status = gr.Markdown("")
+                        gr.Markdown("**Tags seleccionados (pesos `-` / `+` / `×`)**")
+                        pg_weights_html = gr.HTML(
+                            value='<div id="sf-pg-weights" class="sf-weight-list"><div class="sf-weight-empty">Selecciona tags para ajustar su peso (ej. 1.2) o quitarlos.</div></div>'
+                        )
                         pg_custom_calidad = gr.Textbox(
                             label="1. Calidad y Estilo — Custom",
                             placeholder="Opcional: tags extra de calidad o estilo...",
@@ -1398,47 +1444,32 @@ def build_ui(
                             interactive=True,
                             elem_id="sf-pg-custom-extras",
                         )
-                        gr.Markdown("**Tags seleccionados (pesos `-` / `+` / `×`)**")
-                        pg_weights_html = gr.HTML(
-                            value='<div id="sf-pg-weights" class="sf-weight-list"><div class="sf-weight-empty">Selecciona tags para ajustar su peso (ej. 1.2) o quitarlos.</div></div>'
-                        )
-                        pg_output = gr.Textbox(
-                            label="Prompt armado (orden automático)",
-                            placeholder="Aquí se construye tu prompt...",
-                            lines=5,
-                            interactive=True,
-                            elem_id="sf-pg-output",
-                        )
-                        with gr.Row():
-                            pg_send_btn = gr.Button("📤 Enviar a T2I (SDXL)", variant="primary")
-                            pg_append_btn = gr.Button("➕ Agregar a T2I")
-                        with gr.Row():
-                            pg_clear_tags_btn = gr.Button("🧹 Limpiar tags")
-                            pg_clear_all_btn = gr.Button("🗑️ Limpiar todo")
-                        pg_status = gr.Markdown("")
 
-                with gr.Accordion("🚫 Tags Negativos Rápidos", open=False):
-                    gr.Markdown(
-                        "Haz clic en los tags que **no** quieres en tu imagen. "
-                        "Puedes editar o agregar categorías en `prompts/negative_tags.json`."
-                    )
-                    with gr.Row():
-                        with gr.Column(scale=7):
-                            pg_neg_reload_btn = gr.Button("🔄 Recargar negativos JSON", size="sm")
-                            pg_neg_board = gr.HTML(value=render_negative_tags_html(load_negative_tags()))
-                        with gr.Column(scale=5):
-                            pg_neg_output = gr.Textbox(
-                                label="Prompt negativo armado",
-                                placeholder="Haz clic en los tags de la izquierda...",
-                                lines=4,
-                                interactive=True,
-                                elem_id="sf-pg-neg-output",
-                            )
-                            with gr.Row():
-                                pg_neg_send_btn = gr.Button("📤 Enviar a Negativo (T2I)", variant="primary")
-                                pg_neg_append_btn = gr.Button("➕ Agregar a Negativo (T2I)")
-                            pg_neg_clear_btn = gr.Button("🧹 Limpiar negativos")
-                            pg_neg_status = gr.Markdown("")
+                gr.Markdown("### 🚫 Tags Negativos (todos activos de entrada — haz clic para quitar)")
+                with gr.Row():
+                    with gr.Column(scale=7):
+                        pg_neg_reload_btn = gr.Button("🔄 Recargar negativos JSON", size="sm")
+                        pg_neg_board = gr.HTML(value=render_negative_tags_html(load_negative_tags()))
+                    with gr.Column(scale=5):
+                        pg_neg_output = gr.Textbox(
+                            label="Prompt negativo armado",
+                            value=", ".join(
+                                (e.get("tag", "") if isinstance(e, dict) else str(e)).strip()
+                                for items in load_negative_tags().values()
+                                if isinstance(items, list)
+                                for e in items
+                                if (e.get("tag", "") if isinstance(e, dict) else str(e)).strip()
+                            ),
+                            placeholder="Haz clic en los tags de la izquierda...",
+                            lines=4,
+                            interactive=True,
+                            elem_id="sf-pg-neg-output",
+                        )
+                        with gr.Row():
+                            pg_neg_send_btn = gr.Button("📤 Enviar a Negativo (T2I)", variant="primary")
+                            pg_neg_append_btn = gr.Button("➕ Agregar a Negativo (T2I)")
+                        pg_neg_clear_btn = gr.Button("🧹 Limpiar negativos")
+                        pg_neg_status = gr.Markdown("")
 
 
             # ================================================================

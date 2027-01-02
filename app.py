@@ -460,6 +460,10 @@ CUSTOM_JS = """
       const tag = (negBtn.getAttribute('data-tag') || '').trim();
       const ta = getFieldEl('sf-pg-neg-output');
       if (!tag) return;
+      if (!state.negInitialized) {
+        state.negInitialized = true;
+        state.negSelected = getAllNegTags();
+      }
       if (!Array.isArray(state.negSelected)) state.negSelected = [];
       const idx = state.negSelected.findIndex((t) => t.toLowerCase() === tag.toLowerCase());
       if (idx >= 0) {
@@ -559,11 +563,12 @@ CUSTOM_JS = """
   setTimeout(() => {
     renderWeights();
     syncChips();
-    if (!state.negInitialized) {
+    const allNeg = getAllNegTags();
+    if (!state.negInitialized && allNeg.length > 0) {
       state.negInitialized = true;
-      state.negSelected = getAllNegTags();
+      state.negSelected = allNeg;
+      syncNegUI();
     }
-    syncNegUI();
   }, 300);
 """
 WORKFLOWS_DIR = Path(__file__).resolve().parent / "workflows"
@@ -613,7 +618,7 @@ def render_negative_tags_html(catalog: dict[str, list[dict[str, str]]]) -> str:
                 else ""
             )
             chips.append(
-                f'<span class="sf-tag-chip sf-neg-chip" data-tag="{tag_esc}">'
+                f'<span class="sf-tag-chip sf-neg-chip active" data-tag="{tag_esc}">'
                 f'<button type="button" class="sf-tag-btn sf-neg-btn" data-tag="{tag_esc}">{html.escape(tag)}</button>'
                 f"{help_html}</span>"
             )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import random
@@ -87,6 +88,182 @@ body.rv-fs .icon-button-wrapper button[title="Close"],
 .preview:has(button[aria-label*="Exit" i]) button[aria-label="Close"] {
     display: none !important;
 }
+/* Prompt Generator (Danbooru tags con tooltip en ?) */
+.sf-tag-board {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: 620px;
+    overflow-y: auto;
+    padding: 4px 6px 24px 2px;
+}
+.sf-tag-cat {
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    border-radius: 10px;
+    padding: 10px 12px;
+    background: rgba(128, 128, 128, 0.05);
+}
+.sf-tag-cat summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.95rem;
+    margin-bottom: 8px;
+    user-select: none;
+}
+.sf-tag-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.sf-tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(30, 41, 59, 0.45);
+    padding: 3px 8px 3px 10px;
+    transition: border-color 0.15s, background 0.15s, transform 0.08s;
+}
+.sf-tag-chip:hover {
+    border-color: rgba(244, 114, 182, 0.75);
+}
+.sf-tag-chip.active {
+    background: rgba(219, 39, 119, 0.32);
+    border-color: rgba(244, 114, 182, 0.95);
+}
+.sf-neg-chip.active {
+    background: rgba(220, 38, 38, 0.32);
+    border-color: rgba(248, 113, 113, 0.95);
+}
+.sf-tag-btn {
+    background: transparent;
+    border: none;
+    color: inherit;
+    font-size: 0.84rem;
+    line-height: 1.25;
+    cursor: pointer;
+    padding: 0;
+}
+.sf-tag-help {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #e2e8f0;
+    background: rgba(148, 163, 184, 0.35);
+    cursor: help;
+    user-select: none;
+    flex-shrink: 0;
+}
+.sf-tag-help:hover {
+    background: rgba(244, 114, 182, 0.85);
+    color: #fff;
+}
+.sf-tag-help::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 7px);
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 180px;
+    max-width: 260px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.97);
+    color: #f8fafc;
+    font-size: 0.76rem;
+    font-weight: 400;
+    line-height: 1.35;
+    white-space: normal;
+    text-align: left;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(244, 114, 182, 0.4);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.12s;
+    z-index: 9999;
+}
+.sf-tag-help:hover::after {
+    opacity: 1;
+    visibility: visible;
+}
+.sf-block-title {
+    font-weight: 700;
+    font-size: 0.92rem;
+    margin: 4px 0 6px;
+    opacity: 0.92;
+}
+.sf-weight-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 4px 2px;
+}
+.sf-weight-empty {
+    font-size: 0.82rem;
+    opacity: 0.65;
+    padding: 4px 2px;
+}
+.sf-weight-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(30, 41, 59, 0.35);
+    font-size: 0.83rem;
+}
+.sf-weight-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+}
+.sf-weight-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+.sf-w-btn, .sf-w-del {
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.55);
+    color: inherit;
+    border-radius: 6px;
+    width: 22px;
+    height: 22px;
+    line-height: 1;
+    font-size: 0.82rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+.sf-w-btn:hover {
+    border-color: rgba(244, 114, 182, 0.85);
+}
+.sf-w-del:hover {
+    border-color: rgba(248, 113, 113, 0.9);
+    color: #fca5a5;
+}
+.sf-w-val {
+    min-width: 28px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
+}
 """
 CUSTOM_JS = """
 () => {
@@ -108,13 +285,387 @@ CUSTOM_JS = """
   document.addEventListener('fullscreenchange', syncFullscreen);
   document.addEventListener('webkitfullscreenchange', syncFullscreen);
   new MutationObserver(syncFullscreen).observe(document.body, { childList: true, subtree: true });
-}
+  const BLOCK_ORDER = ['calidad', 'sujeto', 'accion', 'secundario', 'lugar'];
+  const CUSTOM_IDS = [
+    'sf-pg-custom-calidad',
+    'sf-pg-custom-sujeto',
+    'sf-pg-custom-accion',
+    'sf-pg-custom-secundario',
+    'sf-pg-custom-lugar',
+    'sf-pg-custom-extras',
+  ];
+
+  const state = (window._sfPgState = window._sfPgState || { selected: [] });
+
+  const emitText = (el, val) => {
+    if (!el) return;
+    el.value = val;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  const getCustomVal = (block) => {
+    const el = document.querySelector(`#sf-pg-custom-${block} textarea`);
+    return el ? el.value.trim().replace(/^,+|,+$/g, '').trim() : '';
+  };
+
+  const formatTag = (item) => {
+    const w = Number(item.weight || 1.0);
+    if (Math.abs(w - 1.0) < 0.01) return item.tag;
+    return `(${item.tag}:${w.toFixed(1)})`;
+  };
+
+  const escapeHtml = (s) =>
+    String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const syncChips = () => {
+    const activeSet = new Set(state.selected.map((x) => x.tag.toLowerCase()));
+    document.querySelectorAll('.sf-tag-chip').forEach((chip) => {
+      const tag = (chip.getAttribute('data-tag') || '').toLowerCase();
+      chip.classList.toggle('active', activeSet.has(tag));
+    });
+  };
+
+  const renderWeights = () => {
+    const box = document.querySelector('#sf-pg-weights');
+    if (!box) return;
+    if (!state.selected.length) {
+      box.innerHTML = '<div class="sf-weight-empty">Selecciona tags para ajustar su peso (ej. 1.2) o quitarlos.</div>';
+      return;
+    }
+    const ordered = [];
+    BLOCK_ORDER.forEach((b) => {
+      state.selected.forEach((item) => {
+        if (item.block === b) ordered.push(item);
+      });
+    });
+    box.innerHTML = ordered
+      .map((item) => {
+        const tagEsc = escapeHtml(item.tag);
+        const wText = Number(item.weight || 1.0).toFixed(1);
+        return (
+          `<div class="sf-weight-row">` +
+          `<span class="sf-weight-name" title="${tagEsc}">${tagEsc}</span>` +
+          `<span class="sf-weight-controls">` +
+          `<button type="button" class="sf-w-btn" data-action="dec" data-tag="${tagEsc}">-</button>` +
+          `<span class="sf-w-val">${wText}</span>` +
+          `<button type="button" class="sf-w-btn" data-action="inc" data-tag="${tagEsc}">+</button>` +
+          `<button type="button" class="sf-w-del" data-action="del" data-tag="${tagEsc}" title="Quitar">×</button>` +
+          `</span></div>`
+        );
+      })
+      .join('');
+  };
+
+  const rebuildPrompt = () => {
+    const parts = [];
+    const byBlock = (b) => state.selected.filter((x) => x.block === b).map(formatTag);
+
+    const cal = [...byBlock('calidad')];
+    const calCustom = getCustomVal('calidad');
+    if (calCustom) cal.push(calCustom);
+    if (cal.length) parts.push(cal.join(', '));
+
+    const suj = [];
+    const sujCustom = getCustomVal('sujeto');
+    if (sujCustom) suj.push(sujCustom);
+    suj.push(...byBlock('sujeto'));
+    if (suj.length) parts.push(suj.join(', '));
+
+    const acc = [...byBlock('accion')];
+    const accCustom = getCustomVal('accion');
+    if (accCustom) acc.push(accCustom);
+    if (acc.length) parts.push(acc.join(', '));
+
+    const sec = [];
+    const secCustom = getCustomVal('secundario');
+    if (secCustom) sec.push(secCustom);
+    sec.push(...byBlock('secundario'));
+    if (sec.length) {
+      const breakChk = document.querySelector('#sf-pg-break input[type="checkbox"]');
+      if (breakChk && breakChk.checked && parts.length) {
+        parts.push('BREAK');
+      }
+      parts.push(sec.join(', '));
+    }
+
+    const lug = [...byBlock('lugar')];
+    const lugCustom = getCustomVal('lugar');
+    if (lugCustom) lug.push(lugCustom);
+    if (lug.length) parts.push(lug.join(', '));
+
+    const extCustom = getCustomVal('extras');
+    if (extCustom) parts.push(extCustom);
+
+    const out = document.querySelector('#sf-pg-output textarea');
+    emitText(out, parts.join(', '));
+    syncChips();
+    renderWeights();
+  };
+
+  window._sfPgClearTags = () => {
+    state.selected = [];
+    rebuildPrompt();
+  };
+
+  window._sfPgClearAll = () => {
+    state.selected = [];
+    CUSTOM_IDS.forEach((id) => {
+      emitText(document.querySelector(`#${id} textarea`), '');
+    });
+    const breakChk = document.querySelector('#sf-pg-break input[type="checkbox"]');
+    if (breakChk && breakChk.checked) {
+      breakChk.click();
+    }
+    rebuildPrompt();
+  };
+
+  document.addEventListener('click', (e) => {
+    const tagBtn = e.target.closest('.sf-tag-btn');
+    if (tagBtn) {
+      e.preventDefault();
+      const tag = (tagBtn.getAttribute('data-tag') || '').trim();
+      const block = (tagBtn.getAttribute('data-block') || 'sujeto').trim();
+      if (!tag) return;
+      const idx = state.selected.findIndex((x) => x.tag.toLowerCase() === tag.toLowerCase());
+      if (idx >= 0) {
+        state.selected.splice(idx, 1);
+      } else {
+        state.selected.push({ tag, block, weight: 1.0 });
+      }
+      rebuildPrompt();
+      return;
+    }
+
+    const negBtn = e.target.closest('.sf-neg-btn');
+    if (negBtn) {
+      e.preventDefault();
+      const tag = (negBtn.getAttribute('data-tag') || '').trim();
+      const ta = document.querySelector('#sf-pg-neg-output textarea');
+      if (!tag || !ta) return;
+      const tags = (ta.value || '').split(',').map((t) => t.trim()).filter(Boolean);
+      const idx = tags.findIndex((t) => t.toLowerCase() === tag.toLowerCase());
+      if (idx >= 0) {
+        tags.splice(idx, 1);
+      } else {
+        tags.push(tag);
+      }
+      emitText(ta, tags.join(', '));
+      const activeSet = new Set(tags.map((t) => t.toLowerCase()));
+      document.querySelectorAll('.sf-neg-chip').forEach((chip) => {
+        chip.classList.toggle('active', activeSet.has((chip.getAttribute('data-tag') || '').toLowerCase()));
+      });
+      return;
+    }
+
+    const wBtn = e.target.closest('.sf-w-btn, .sf-w-del');
+    if (wBtn) {
+      e.preventDefault();
+      const action = wBtn.getAttribute('data-action');
+      const tag = (wBtn.getAttribute('data-tag') || '').trim().toLowerCase();
+      const idx = state.selected.findIndex((x) => x.tag.toLowerCase() === tag);
+      if (idx < 0) return;
+      if (action === 'del') {
+        state.selected.splice(idx, 1);
+      } else if (action === 'inc') {
+        state.selected[idx].weight = Math.min(2.0, Math.round((state.selected[idx].weight + 0.1) * 10) / 10);
+      } else if (action === 'dec') {
+        state.selected[idx].weight = Math.max(0.5, Math.round((state.selected[idx].weight - 0.1) * 10) / 10);
+      }
+      rebuildPrompt();
+    }
+  });
+
+  window._sfPgClearNeg = () => {
+    emitText(document.querySelector('#sf-pg-neg-output textarea'), '');
+    document.querySelectorAll('.sf-neg-chip.active').forEach((chip) => chip.classList.remove('active'));
+  };
+
+  document.addEventListener('input', (e) => {
+    if (CUSTOM_IDS.some((id) => e.target.closest(`#${id}`))) {
+      rebuildPrompt();
+    } else if (e.target.closest('#sf-pg-search')) {
+      const q = (e.target.value || '').trim().toLowerCase();
+      document.querySelectorAll('.sf-tag-cat').forEach((cat) => {
+        let visibleCount = 0;
+        cat.querySelectorAll('.sf-tag-chip').forEach((chip) => {
+          const hay = (chip.getAttribute('data-search') || '').toLowerCase();
+          const show = !q || hay.includes(q);
+          chip.style.display = show ? 'inline-flex' : 'none';
+          if (show) visibleCount += 1;
+        });
+        cat.style.display = visibleCount > 0 ? '' : 'none';
+        if (q && visibleCount > 0) cat.open = true;
+      });
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target.closest('#sf-pg-break')) {
+      rebuildPrompt();
+    }
+  });
+
+  setTimeout(() => {
+    renderWeights();
+    syncChips();
+  }, 300);
 """
 WORKFLOWS_DIR = Path(__file__).resolve().parent / "workflows"
 PRESETS_DIR = Path(__file__).resolve().parent / "presets"
+PROMPT_TAGS_PATH = Path(__file__).resolve().parent / "prompts" / "danbooru_tags.json"
+NEGATIVE_TAGS_PATH = Path(__file__).resolve().parent / "prompts" / "negative_tags.json"
 WAN_TEMPLATE_PATH = WORKFLOWS_DIR / "wan22_i2v_api.json"
 OUTPUTS_DIR = Path(__file__).resolve().parent / "outputs"
 OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def load_negative_tags() -> dict[str, list[dict[str, str]]]:
+    if not NEGATIVE_TAGS_PATH.exists():
+        return {}
+    try:
+        raw = json.loads(NEGATIVE_TAGS_PATH.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return raw
+    except Exception:
+        pass
+    return {}
+
+
+def render_negative_tags_html(catalog: dict[str, list[dict[str, str]]]) -> str:
+    if not catalog:
+        return "<p>No se encontraron tags en <code>prompts/negative_tags.json</code>.</p>"
+    sections: list[str] = ['<div class="sf-tag-board">']
+    for idx, (cat_name, items) in enumerate(catalog.items()):
+        if not isinstance(items, list) or not items:
+            continue
+        open_attr = " open" if idx < 2 else ""
+        chips: list[str] = []
+        for entry in items:
+            if isinstance(entry, str):
+                tag, desc = entry.strip(), ""
+            elif isinstance(entry, dict):
+                tag = str(entry.get("tag", "")).strip()
+                desc = str(entry.get("desc", "")).strip()
+            else:
+                continue
+            if not tag:
+                continue
+            tag_esc = html.escape(tag, quote=True)
+            help_html = (
+                f'<span class="sf-tag-help" data-tip="{html.escape(desc, quote=True)}" aria-label="{html.escape(desc, quote=True)}">?</span>'
+                if desc
+                else ""
+            )
+            chips.append(
+                f'<span class="sf-tag-chip sf-neg-chip" data-tag="{tag_esc}">'
+                f'<button type="button" class="sf-tag-btn sf-neg-btn" data-tag="{tag_esc}">{html.escape(tag)}</button>'
+                f"{help_html}</span>"
+            )
+        sections.append(
+            f'<details class="sf-tag-cat"{open_attr}>'
+            f"<summary>{html.escape(str(cat_name))} ({len(chips)})</summary>"
+            f'<div class="sf-tag-grid">{"".join(chips)}</div>'
+            "</details>"
+        )
+    sections.append("</div>")
+    return "".join(sections)
+
+
+def load_prompt_tags() -> dict[str, Any]:
+    if not PROMPT_TAGS_PATH.exists():
+        return {}
+    try:
+        raw = json.loads(PROMPT_TAGS_PATH.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return raw
+    except Exception:
+        pass
+    return {}
+
+
+def count_prompt_tags(catalog: dict[str, Any]) -> tuple[int, int]:
+    cat_count = 0
+    tag_count = 0
+    for val in catalog.values():
+        if isinstance(val, dict) and isinstance(val.get("categories"), dict):
+            for items in val["categories"].values():
+                if isinstance(items, list):
+                    cat_count += 1
+                    tag_count += len(items)
+        elif isinstance(val, list):
+            cat_count += 1
+            tag_count += len(val)
+    return cat_count, tag_count
+
+
+def render_prompt_tags_html(catalog: dict[str, Any]) -> str:
+    if not catalog:
+        return "<p>No se encontraron tags en <code>prompts/danbooru_tags.json</code>.</p>"
+
+    block_order = ["calidad", "sujeto", "accion", "secundario", "lugar"]
+    sections: list[str] = ['<div class="sf-tag-board">']
+
+    def _render_category(block_id: str, cat_name: str, items: list[Any], open_default: bool) -> None:
+        if not isinstance(items, list) or not items:
+            return
+        open_attr = " open" if open_default else ""
+        cat_esc = html.escape(str(cat_name))
+        block_esc = html.escape(str(block_id), quote=True)
+        chips: list[str] = []
+        for entry in items:
+            if isinstance(entry, str):
+                tag, desc = entry.strip(), ""
+            elif isinstance(entry, dict):
+                tag = str(entry.get("tag", "")).strip()
+                desc = str(entry.get("desc", "")).strip()
+            else:
+                continue
+            if not tag:
+                continue
+            tag_esc = html.escape(tag, quote=True)
+            search_esc = html.escape(f"{tag} {desc} {cat_name} {block_id}", quote=True)
+            help_html = (
+                f'<span class="sf-tag-help" data-tip="{html.escape(desc, quote=True)}" aria-label="{html.escape(desc, quote=True)}">?</span>'
+                if desc
+                else ""
+            )
+            chips.append(
+                f'<span class="sf-tag-chip" data-tag="{tag_esc}" data-block="{block_esc}" data-search="{search_esc}">'
+                f'<button type="button" class="sf-tag-btn" data-tag="{tag_esc}" data-block="{block_esc}">{html.escape(tag)}</button>'
+                f"{help_html}</span>"
+            )
+        sections.append(
+            f'<details class="sf-tag-cat"{open_attr}>'
+            f"<summary>{cat_esc} ({len(chips)})</summary>"
+            f'<div class="sf-tag-grid">{"".join(chips)}</div>'
+            "</details>"
+        )
+
+    is_nested = any(isinstance(v, dict) and "categories" in v for v in catalog.values())
+    if is_nested:
+        for b_idx, block_id in enumerate(block_order):
+            block_data = catalog.get(block_id)
+            if not isinstance(block_data, dict):
+                continue
+            title = html.escape(str(block_data.get("title", block_id.title())))
+            cats = block_data.get("categories", {})
+            if not isinstance(cats, dict):
+                continue
+            sections.append(f'<div class="sf-block-title">{b_idx + 1}. {title}</div>')
+            for c_idx, (cat_name, items) in enumerate(cats.items()):
+                _render_category(block_id, cat_name, items, open_default=(b_idx < 2 and c_idx < 2))
+    else:
+        for idx, (cat_name, items) in enumerate(catalog.items()):
+            _render_category("sujeto", cat_name, items, open_default=(idx < 4))
+
+    sections.append("</div>")
+    return "".join(sections)
+
 
 
 def load_presets() -> dict[str, dict[str, Any]]:
@@ -659,6 +1210,113 @@ def build_ui(
                             value="Haz clic en una imagen de la galería para seleccionarla.",
                             interactive=False,
                         )
+
+            # ================================================================
+            # PESTAÑA: PROMPT GENERATOR (DANBOORU TAGS)
+            # ================================================================
+            with gr.Tab("✨ Prompt Generator", id="tab_prompt_gen"):
+                gr.Markdown(
+                    "Los tags se ordenan **automáticamente** en 6 bloques: "
+                    "**Calidad → Sujeto y rasgos → Acción/Pose → Personaje 2 → Lugar/Luz → Extras**. "
+                    "Cada bloque tiene su propio **`Custom`** independiente (cambiar uno no toca los demás). "
+                    "Pasa el mouse sobre **`?`** para ver descripciones."
+                )
+                with gr.Row():
+                    with gr.Column(scale=7):
+                        with gr.Row():
+                            pg_search = gr.Textbox(
+                                label="Buscar tag o descripción",
+                                placeholder="Ej: tsurime, kimono, ojos, luz...",
+                                elem_id="sf-pg-search",
+                                scale=4,
+                            )
+                            pg_reload_btn = gr.Button("🔄 Recargar JSON", scale=1)
+                        pg_board = gr.HTML(value=render_prompt_tags_html(load_prompt_tags()))
+                    with gr.Column(scale=5):
+                        pg_custom_calidad = gr.Textbox(
+                            label="1. Calidad y Estilo — Custom",
+                            placeholder="Opcional: tags extra de calidad o estilo...",
+                            lines=1,
+                            elem_id="sf-pg-custom-calidad",
+                        )
+                        pg_custom_sujeto = gr.Textbox(
+                            label="2. Sujeto / Personaje principal y rasgos — Custom (texto libre)",
+                            placeholder="Ej: 1girl, long dark wavy hair, warm amber eyes, subtle smile...",
+                            lines=2,
+                            elem_id="sf-pg-custom-sujeto",
+                        )
+                        pg_custom_accion = gr.Textbox(
+                            label="3. Acción / Pose y encuadre — Custom",
+                            placeholder="Opcional: pose o ángulo personalizado...",
+                            lines=1,
+                            elem_id="sf-pg-custom-accion",
+                        )
+                        with gr.Row():
+                            pg_custom_secundario = gr.Textbox(
+                                label="4. Personaje secundario — Custom (texto libre)",
+                                placeholder="Opcional: describe al 2º personaje...",
+                                lines=1,
+                                elem_id="sf-pg-custom-secundario",
+                                scale=3,
+                            )
+                            pg_break_chk = gr.Checkbox(
+                                label="BREAK",
+                                value=False,
+                                elem_id="sf-pg-break",
+                                scale=1,
+                            )
+                        pg_custom_lugar = gr.Textbox(
+                            label="5. Lugar e iluminación — Custom",
+                            placeholder="Opcional: detalles del fondo o luz...",
+                            lines=1,
+                            elem_id="sf-pg-custom-lugar",
+                        )
+                        pg_custom_extras = gr.Textbox(
+                            label="6. Extras / Énfasis (al final) — Custom",
+                            placeholder="Opcional: tags finales o repetidos para reforzar...",
+                            lines=1,
+                            elem_id="sf-pg-custom-extras",
+                        )
+                        gr.Markdown("**Tags seleccionados (pesos `-` / `+` / `×`)**")
+                        pg_weights_html = gr.HTML(
+                            value='<div id="sf-pg-weights" class="sf-weight-list"><div class="sf-weight-empty">Selecciona tags para ajustar su peso (ej. 1.2) o quitarlos.</div></div>'
+                        )
+                        pg_output = gr.Textbox(
+                            label="Prompt armado (orden automático)",
+                            placeholder="Aquí se construye tu prompt...",
+                            lines=5,
+                            elem_id="sf-pg-output",
+                        )
+                        with gr.Row():
+                            pg_send_btn = gr.Button("📤 Enviar a T2I (SDXL)", variant="primary")
+                            pg_append_btn = gr.Button("➕ Agregar a T2I")
+                        with gr.Row():
+                            pg_clear_tags_btn = gr.Button("🧹 Limpiar tags")
+                            pg_clear_all_btn = gr.Button("🗑️ Limpiar todo")
+                        pg_status = gr.Markdown("")
+
+                with gr.Accordion("🚫 Tags Negativos Rápidos", open=False):
+                    gr.Markdown(
+                        "Haz clic en los tags que **no** quieres en tu imagen. "
+                        "Puedes editar o agregar categorías en `prompts/negative_tags.json`."
+                    )
+                    with gr.Row():
+                        with gr.Column(scale=7):
+                            pg_neg_reload_btn = gr.Button("🔄 Recargar negativos JSON", size="sm")
+                            pg_neg_board = gr.HTML(value=render_negative_tags_html(load_negative_tags()))
+                        with gr.Column(scale=5):
+                            pg_neg_output = gr.Textbox(
+                                label="Prompt negativo armado",
+                                placeholder="Haz clic en los tags de la izquierda...",
+                                lines=4,
+                                elem_id="sf-pg-neg-output",
+                            )
+                            with gr.Row():
+                                pg_neg_send_btn = gr.Button("📤 Enviar a Negativo (T2I)", variant="primary")
+                                pg_neg_append_btn = gr.Button("➕ Agregar a Negativo (T2I)")
+                            pg_neg_clear_btn = gr.Button("🧹 Limpiar negativos")
+                            pg_neg_status = gr.Markdown("")
+
 
             # ================================================================
             # PESTAÑA 2: I2V (WAN 2.2)
@@ -1377,6 +2035,104 @@ def build_ui(
                 switch_step_sl,
                 t2i_status,
             ],
+        )
+
+        def on_pg_send(prompt_text: str) -> tuple[Any, Any, str]:
+            text = (prompt_text or "").strip()
+            if not text:
+                return gr.update(), gr.update(), "Primero selecciona al menos un tag."
+            return text, gr.update(selected="tab_t2i"), "✅ Prompt enviado a **T2I (SDXL)**."
+
+        def on_pg_append(prompt_text: str, current_positive: str) -> tuple[Any, Any, str]:
+            extra = (prompt_text or "").strip().strip(",")
+            if not extra:
+                return gr.update(), gr.update(), "Primero selecciona al menos un tag."
+            base = (current_positive or "").strip().rstrip(",")
+            combined = f"{base}, {extra}" if base else extra
+            return combined, gr.update(selected="tab_t2i"), "➕ Tags agregados al prompt actual de **T2I (SDXL)**."
+
+        def on_pg_reload() -> tuple[str, str]:
+            catalog = load_prompt_tags()
+            num_cats, num_tags = count_prompt_tags(catalog)
+            return render_prompt_tags_html(catalog), f"🔄 Catálogo recargado ({num_cats} categorías, {num_tags} tags)."
+
+        pg_send_btn.click(
+            fn=on_pg_send,
+            inputs=[pg_output],
+            outputs=[positive_in, main_tabs, pg_status],
+        )
+        pg_append_btn.click(
+            fn=on_pg_append,
+            inputs=[pg_output, positive_in],
+            outputs=[positive_in, main_tabs, pg_status],
+        )
+        pg_clear_tags_btn.click(
+            fn=lambda: "🧹 Tags limpiados (tus campos **Custom** se mantienen intactos).",
+            inputs=[],
+            outputs=[pg_status],
+            js="() => { if (window._sfPgClearTags) window._sfPgClearTags(); }",
+        )
+        pg_clear_all_btn.click(
+            fn=lambda: ("", "", "", "", "", "", "", False, "🗑️ Todo limpiado (tags y campos Custom)."),
+            inputs=[],
+            outputs=[
+                pg_custom_calidad,
+                pg_custom_sujeto,
+                pg_custom_accion,
+                pg_custom_secundario,
+                pg_custom_lugar,
+                pg_custom_extras,
+                pg_output,
+                pg_break_chk,
+                pg_status,
+            ],
+            js="() => { if (window._sfPgClearAll) window._sfPgClearAll(); }",
+        )
+        pg_reload_btn.click(
+            fn=on_pg_reload,
+            inputs=[],
+            outputs=[pg_board, pg_status],
+        )
+
+        def on_pg_neg_send(neg_text: str) -> tuple[Any, Any, str]:
+            text = (neg_text or "").strip()
+            if not text:
+                return gr.update(), gr.update(), "Primero selecciona al menos un tag negativo."
+            return text, gr.update(selected="tab_t2i"), "✅ Negativo enviado a **T2I (SDXL)**."
+
+        def on_pg_neg_append(neg_text: str, current_negative: str) -> tuple[Any, Any, str]:
+            extra = (neg_text or "").strip().strip(",")
+            if not extra:
+                return gr.update(), gr.update(), "Primero selecciona al menos un tag negativo."
+            base = (current_negative or "").strip().rstrip(",")
+            combined = f"{base}, {extra}" if base else extra
+            return combined, gr.update(selected="tab_t2i"), "➕ Tags negativos agregados en **T2I (SDXL)**."
+
+        def on_pg_neg_reload() -> tuple[str, str]:
+            catalog = load_negative_tags()
+            total_tags = sum(len(v) for v in catalog.values() if isinstance(v, list))
+            return render_negative_tags_html(catalog), f"🔄 Negativos recargados ({len(catalog)} categorías, {total_tags} tags)."
+
+        pg_neg_send_btn.click(
+            fn=on_pg_neg_send,
+            inputs=[pg_neg_output],
+            outputs=[negative_in, main_tabs, pg_neg_status],
+        )
+        pg_neg_append_btn.click(
+            fn=on_pg_neg_append,
+            inputs=[pg_neg_output, negative_in],
+            outputs=[negative_in, main_tabs, pg_neg_status],
+        )
+        pg_neg_clear_btn.click(
+            fn=lambda: "🧹 Tags negativos limpiados.",
+            inputs=[],
+            outputs=[pg_neg_status],
+            js="() => { if (window._sfPgClearNeg) window._sfPgClearNeg(); }",
+        )
+        pg_neg_reload_btn.click(
+            fn=on_pg_neg_reload,
+            inputs=[],
+            outputs=[pg_neg_board, pg_neg_status],
         )
 
         def on_send_to_i2v() -> tuple[Any, Any, str]:

@@ -1,0 +1,526 @@
+{
+  "calidad": {
+    "title": "Calidad y Estilo",
+    "categories": {
+      "Calidad y Estilo": [
+        {
+          "tag": "masterpiece",
+          "desc": "Obra maestra: sube la calidad general en Illustrious/Danbooru."
+        },
+        {
+          "tag": "best quality"
+        },
+        {
+          "tag": "amazing quality"
+        },
+        {
+          "tag": "aesthetic"
+        },
+        {
+          "tag": "absurdres",
+          "desc": "Resolución absurda: pide detalles finos y líneas nítidas."
+        },
+        {
+          "tag": "highres"
+        },
+        {
+          "tag": "detailed background"
+        },
+        {
+          "tag": "clean lineart",
+          "desc": "Delineado limpio y definido, estilo ilustración profesional."
+        },
+        {
+          "tag": "cel shading",
+          "desc": "Sombreado plano en bloques, típico de anime clásico."
+        },
+        {
+          "tag": "soft shading"
+        },
+        {
+          "tag": "painterly",
+          "desc": "Estilo pictórico con pinceladas visibles."
+        },
+        {
+          "tag": "impasto",
+          "desc": "Técnica de pintura espesa con textura marcada."
+        },
+        {
+          "tag": "watercolor (medium)",
+          "desc": "Acabado tipo acuarela suave."
+        },
+        {
+          "tag": "film grain",
+          "desc": "Grano sutil de película fotográfica (útil en Realistic)."
+        },
+        {
+          "tag": "photorealistic"
+        },
+        {
+          "tag": "raw photo",
+          "desc": "Estilo foto cruda/natural sin sobreprocesado."
+        }
+      ]
+    }
+  },
+  "sujeto": {
+    "title": "Sujeto y Rasgos",
+    "categories": {
+      "Arquetipo": [
+        {
+          "tag": "1girl"
+        },
+        {
+          "tag": "solo"
+        },
+        {
+          "tag": "mature female"
+        },
+        {
+          "tag": "young woman"
+        },
+        {
+          "tag": "gyaru",
+          "desc": "Término japonés: estilo de chica a la moda, llamativo y coqueto."
+        },
+        {
+          "tag": "yamato nadeshiko",
+          "desc": "Término japonés: ideal clásico de mujer elegante, serena y refinada."
+        },
+        {
+          "tag": "miko",
+          "desc": "Término japonés: doncella de santuario sintoísta (hakama rojo y blusa blanca)."
+        },
+        {
+          "tag": "onee-san",
+          "desc": "Término japonés: vibra de 'hermana mayor', madura y segura."
+        },
+        {
+          "tag": "kuudere",
+          "desc": "Término japonés: expresión fría/seria por fuera pero suave por dentro."
+        },
+        {
+          "tag": "maid"
+        },
+        {
+          "tag": "elf"
+        },
+        {
+          "tag": "vampire"
+        },
+        {
+          "tag": "kemonomimi",
+          "desc": "Término japonés: personaje con orejas (y cola) de animal."
+        },
+        {
+          "tag": "nekomimi",
+          "desc": "Término japonés: orejas de gato."
+        },
+        {
+          "tag": "kitsunemimi",
+          "desc": "Término japonés: orejas de zorro."
+        },
+        {
+          "tag": "usagimimi",
+          "desc": "Término japonés: orejas de conejo."
+        }
+      ],
+      "Rostro, Cabello y Ojos": [
+        {
+          "tag": "ahoge",
+          "desc": "Término japonés ('pelo tonto'): mechón rebelde que sobresale arriba de la cabeza."
+        },
+        {
+          "tag": "hime cut",
+          "desc": "Término japonés ('corte de princesa'): flequillo recto y mechones laterales a la altura de la mejilla."
+        },
+        {
+          "tag": "odango",
+          "desc": "Término japonés: chongos/moños redondos dobles en el cabello."
+        },
+        {
+          "tag": "twintails"
+        },
+        {
+          "tag": "ponytail"
+        },
+        {
+          "tag": "bob cut"
+        },
+        {
+          "tag": "wavy hair"
+        },
+        {
+          "tag": "long hair"
+        },
+        {
+          "tag": "messy hair"
+        },
+        {
+          "tag": "wet hair"
+        },
+        {
+          "tag": "tsurime",
+          "desc": "Término japonés: ojos con las esquinas externas inclinadas hacia arriba (mirada afilada/decidida)."
+        },
+        {
+          "tag": "tareme",
+          "desc": "Término japonés: ojos con las esquinas externas caídas (mirada dulce/suave)."
+        },
+        {
+          "tag": "sanpaku",
+          "desc": "Término japonés: se ve lo blanco del ojo debajo (o arriba) del iris; da una mirada intensa."
+        },
+        {
+          "tag": "heterochromia",
+          "desc": "Un ojo de cada color."
+        },
+        {
+          "tag": "jitome",
+          "desc": "Término japonés: ojos entrecerrados con mirada de desprecio, fastidio o indiferencia."
+        },
+        {
+          "tag": "amber eyes"
+        },
+        {
+          "tag": "freckles"
+        },
+        {
+          "tag": "mole under eye",
+          "desc": "Lunar pequeño debajo del ojo."
+        }
+      ],
+      "Expresiones y Mirada": [
+        {
+          "tag": "looking at viewer"
+        },
+        {
+          "tag": "looking back"
+        },
+        {
+          "tag": "looking to the side"
+        },
+        {
+          "tag": "blush"
+        },
+        {
+          "tag": "heavy blush"
+        },
+        {
+          "tag": "smile"
+        },
+        {
+          "tag": "gentle smile"
+        },
+        {
+          "tag": "smirk",
+          "desc": "Sonrisa pícara o de lado."
+        },
+        {
+          "tag": "parted lips"
+        },
+        {
+          "tag": "open mouth"
+        },
+        {
+          "tag": "biting lip"
+        },
+        {
+          "tag": "shy"
+        },
+        {
+          "tag": "flustered",
+          "desc": "Nerviosa, apenada o sonrojada."
+        },
+        {
+          "tag": "teasing"
+        }
+      ],
+      "Cuerpo y Rasgos": [
+        {
+          "tag": "slender"
+        },
+        {
+          "tag": "curvy"
+        },
+        {
+          "tag": "hourglass figure",
+          "desc": "Figura de reloj de arena (cintura estrecha, busto y caderas marcadas)."
+        },
+        {
+          "tag": "athletic"
+        },
+        {
+          "tag": "toned",
+          "desc": "Cuerpo ligeramente tonificado, sin verse excesivamente musculoso."
+        },
+        {
+          "tag": "petite"
+        },
+        {
+          "tag": "wide hips"
+        },
+        {
+          "tag": "narrow waist"
+        },
+        {
+          "tag": "collarbone"
+        },
+        {
+          "tag": "bare shoulders"
+        },
+        {
+          "tag": "bare back"
+        },
+        {
+          "tag": "midriff",
+          "desc": "Zona del abdomen/cintura al descubierto."
+        },
+        {
+          "tag": "thighs"
+        },
+        {
+          "tag": "glossy skin"
+        },
+        {
+          "tag": "sweat"
+        },
+        {
+          "tag": "wet skin"
+        }
+      ],
+      "Ropa y Accesorios": [
+        {
+          "tag": "lace"
+        },
+        {
+          "tag": "silk"
+        },
+        {
+          "tag": "thighhighs",
+          "desc": "Medias largas hasta el muslo."
+        },
+        {
+          "tag": "choker"
+        },
+        {
+          "tag": "off-shoulder sweater"
+        },
+        {
+          "tag": "oversized shirt",
+          "desc": "Camisa grande/holgada."
+        },
+        {
+          "tag": "sundress"
+        },
+        {
+          "tag": "evening gown"
+        },
+        {
+          "tag": "seifuku",
+          "desc": "Término japonés: uniforme escolar japonés (estilo marinero o blazer)."
+        },
+        {
+          "tag": "kimono",
+          "desc": "Término japonés: vestimenta tradicional japonesa larga."
+        },
+        {
+          "tag": "yukata",
+          "desc": "Término japonés: kimono ligero de verano (algodón), típico de festivales."
+        }
+      ]
+    }
+  },
+  "accion": {
+    "title": "Acción, Pose y Encuadre",
+    "categories": {
+      "Poses y Acción": [
+        {
+          "tag": "standing"
+        },
+        {
+          "tag": "sitting"
+        },
+        {
+          "tag": "kneeling"
+        },
+        {
+          "tag": "lying down"
+        },
+        {
+          "tag": "on back"
+        },
+        {
+          "tag": "on stomach"
+        },
+        {
+          "tag": "arched back",
+          "desc": "Espalda arqueada."
+        },
+        {
+          "tag": "hand on hip"
+        },
+        {
+          "tag": "arms up"
+        },
+        {
+          "tag": "hair tuck",
+          "desc": "Llevándose un mechón de pelo detrás de la oreja."
+        },
+        {
+          "tag": "over shoulder",
+          "desc": "Mirando por encima del hombro."
+        }
+      ],
+      "Encuadre y Cámara": [
+        {
+          "tag": "cowboy shot",
+          "desc": "Plano americano: de los muslos hacia arriba."
+        },
+        {
+          "tag": "upper body"
+        },
+        {
+          "tag": "close-up"
+        },
+        {
+          "tag": "portrait"
+        },
+        {
+          "tag": "full body"
+        },
+        {
+          "tag": "from above",
+          "desc": "Ángulo picado (cámara arriba mirando hacia abajo)."
+        },
+        {
+          "tag": "from below",
+          "desc": "Ángulo contrapicado (cámara abajo mirando hacia arriba)."
+        },
+        {
+          "tag": "from behind"
+        },
+        {
+          "tag": "dutch angle",
+          "desc": "Cámara ligeramente inclinada para dar dinamismo o tensión."
+        },
+        {
+          "tag": "pov",
+          "desc": "Punto de vista en primera persona (lo que ve el espectador)."
+        }
+      ]
+    }
+  },
+  "secundario": {
+    "title": "Personaje Secundario",
+    "categories": {
+      "Conteo y Roles": [
+        {
+          "tag": "2girls"
+        },
+        {
+          "tag": "1boy"
+        },
+        {
+          "tag": "couple"
+        },
+        {
+          "tag": "multiple girls"
+        },
+        {
+          "tag": "faceless male",
+          "desc": "Hombre sin rostro visible, común en escenas POV o para centrar la atención en ella."
+        },
+        {
+          "tag": "pov hands",
+          "desc": "Manos en primera persona interactuando con el personaje."
+        },
+        {
+          "tag": "from side"
+        },
+        {
+          "tag": "holding hands"
+        },
+        {
+          "tag": "hugging"
+        },
+        {
+          "tag": "kissing"
+        }
+      ]
+    }
+  },
+  "lugar": {
+    "title": "Lugar e Iluminación",
+    "categories": {
+      "Escenario": [
+        {
+          "tag": "bedroom"
+        },
+        {
+          "tag": "bathroom"
+        },
+        {
+          "tag": "balcony"
+        },
+        {
+          "tag": "beach"
+        },
+        {
+          "tag": "poolside"
+        },
+        {
+          "tag": "hotel room"
+        }
+      ],
+      "Iluminación y Atmósfera": [
+        {
+          "tag": "candlelight"
+        },
+        {
+          "tag": "moonlight"
+        },
+        {
+          "tag": "golden hour",
+          "desc": "Luz cálida dorada del amanecer o atardecer."
+        },
+        {
+          "tag": "neon lights"
+        },
+        {
+          "tag": "dim lighting"
+        },
+        {
+          "tag": "soft lighting"
+        },
+        {
+          "tag": "rim lighting",
+          "desc": "Luz de contorno que dibuja el borde de la silueta."
+        },
+        {
+          "tag": "chiaroscuro",
+          "desc": "Término italiano: fuerte contraste dramático entre luces y sombras."
+        },
+        {
+          "tag": "komorebi",
+          "desc": "Término japonés: luz del sol filtrándose entre las hojas de los árboles."
+        },
+        {
+          "tag": "backlighting",
+          "desc": "Contraluz (la fuente de luz está detrás del sujeto)."
+        },
+        {
+          "tag": "bokeh",
+          "desc": "Término japonés: fondo desenfocado con círculos suaves de luz."
+        },
+        {
+          "tag": "depth of field",
+          "desc": "Profundidad de campo: sujeto enfocado y fondo desenfocado."
+        },
+        {
+          "tag": "cinematic lighting"
+        }
+      ]
+    }
+  }
+}

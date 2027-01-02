@@ -1,0 +1,151 @@
+{
+  "Calidad y Errores": [
+    {
+      "tag": "worst quality"
+    },
+    {
+      "tag": "low quality"
+    },
+    {
+      "tag": "bad quality"
+    },
+    {
+      "tag": "lowres",
+      "desc": "Baja resolución, textura borrosa o pixelada."
+    },
+    {
+      "tag": "blurry"
+    },
+    {
+      "tag": "jpeg artifacts",
+      "desc": "Cuadros o manchas por compresión JPEG."
+    },
+    {
+      "tag": "watermark"
+    },
+    {
+      "tag": "signature"
+    },
+    {
+      "tag": "text"
+    },
+    {
+      "tag": "logo"
+    },
+    {
+      "tag": "label"
+    },
+    {
+      "tag": "artist name"
+    }
+  ],
+  "Anatomía y Manos": [
+    {
+      "tag": "bad anatomy"
+    },
+    {
+      "tag": "bad proportions"
+    },
+    {
+      "tag": "bad hands"
+    },
+    {
+      "tag": "extra fingers"
+    },
+    {
+      "tag": "missing fingers"
+    },
+    {
+      "tag": "extra digits"
+    },
+    {
+      "tag": "fewer digits"
+    },
+    {
+      "tag": "extra limbs"
+    },
+    {
+      "tag": "deformed"
+    },
+    {
+      "tag": "distorted"
+    },
+    {
+      "tag": "bad face"
+    },
+    {
+      "tag": "bad teeth"
+    }
+  ],
+  "Estilo no deseado": [
+    {
+      "tag": "monochrome"
+    },
+    {
+      "tag": "grayscale"
+    },
+    {
+      "tag": "cartoon"
+    },
+    {
+      "tag": "anime"
+    },
+    {
+      "tag": "manga"
+    },
+    {
+      "tag": "illustration"
+    },
+    {
+      "tag": "painting"
+    },
+    {
+      "tag": "CGI"
+    },
+    {
+      "tag": "3D render"
+    },
+    {
+      "tag": "doll"
+    },
+    {
+      "tag": "plastic"
+    },
+    {
+      "tag": "airbrushed",
+      "desc": "Piel excesivamente alisada/falsa, sin textura natural."
+    },
+    {
+      "tag": "fake skin"
+    }
+  ],
+  "Rasgos no deseados": [
+    {
+      "tag": "closed eyes"
+    },
+    {
+      "tag": "tattoo"
+    },
+    {
+      "tag": "hairy"
+    },
+    {
+      "tag": "wrinkles"
+    },
+    {
+      "tag": "wrinkled skin"
+    },
+    {
+      "tag": "old"
+    },
+    {
+      "tag": "muscles"
+    },
+    {
+      "tag": "tan lines"
+    },
+    {
+      "tag": "tanned skin"
+    }
+  ]
+}

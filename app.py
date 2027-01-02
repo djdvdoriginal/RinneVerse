@@ -6,6 +6,7 @@ import html
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -985,6 +986,131 @@ def scan_output_images(*dirs: str | Path) -> list[tuple[str, str]]:
     return [(str(p), p.name) for p in found]
 
 
+def scan_output_videos(*dirs: str | Path) -> list[str]:
+    """Lista videos .mp4/.webm/.mov guardados en outputs/ (en orden de creación)."""
+    exts = {".mp4", ".webm", ".mov"}
+    found: list[Path] = []
+    seen: set[Path] = set()
+    for d in dirs:
+        folder = Path(d)
+        if not folder.exists():
+            continue
+        for p in folder.rglob("*"):
+            if p.is_file() and p.suffix.lower() in exts:
+                rp = p.resolve()
+                if rp not in seen:
+                    seen.add(rp)
+                    found.append(p)
+    found.sort(key=lambda p: p.stat().st_mtime, reverse=False)
+    return [str(p) for p in found]
+
+
+def extract_last_frame(video_path: str) -> tuple[str | None, str]:
+    """Extrae el último frame de un video usando ffmpeg."""
+    if not video_path or not Path(video_path).exists():
+        return None, "Primero genera o carga un video."
+    if not shutil.which("ffmpeg"):
+        return None, "ffmpeg no está instalado en este equipo (en Colab ya viene incluido)."
+    out_path = OUTPUTS_DIR / f"lastframe_{int(time.time() * 1000)}.png"
+    cmd = [
+        "ffmpeg", "-y", "-sseof", "-0.5", "-i", str(video_path),
+        "-update", "1", "-q:v", "2", str(out_path),
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if res.returncode != 0 or not out_path.exists():
+        return None, f"Error extrayendo último frame: {res.stderr[-250:]}"
+    return str(out_path), f"📸 Último frame cargado en Imagen de entrada ({out_path.name})."
+
+
+def _probe_video_duration(video_path: str) -> float:
+    cmd = [
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", str(video_path),
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        return max(0.0, float(res.stdout.strip()))
+    except Exception:
+        return 0.0
+
+
+def _probe_video_size(video_path: str) -> tuple[int, int]:
+    cmd = [
+        "ffprobe", "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", str(video_path),
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        w, h = res.stdout.strip().split("x")
+        return int(w), int(h)
+    except Exception:
+        return 480, 704
+
+
+def stitch_videos(
+    video_paths: list[str],
+    trim_frames: int = 1,
+    crossfade_sec: float = 0.0,
+) -> tuple[str | None, str]:
+    """Une varios videos en secuencia con recorte opcional de frames iniciales y crossfade."""
+    paths = [str(p) for p in video_paths if p and Path(p).exists()]
+    if len(paths) < 2:
+        return None, "Selecciona o sube al menos 2 videos para unir."
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        return None, "ffmpeg/ffprobe no están instalados (en Colab ya vienen incluidos)."
+
+    target_w, target_h = _probe_video_size(paths[0])
+    out_path = OUTPUTS_DIR / f"rv_joined_{int(time.time() * 1000)}.mp4"
+
+    inputs: list[str] = []
+    for p in paths:
+        inputs.extend(["-i", p])
+
+    trim_n = max(0, int(trim_frames))
+    fade = max(0.0, float(crossfade_sec))
+    filter_parts: list[str] = []
+    durations: list[float] = []
+
+    for idx, p in enumerate(paths):
+        d = _probe_video_duration(p)
+        chain = f"[{idx}:v]scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        if idx > 0 and trim_n > 0:
+            chain += f",trim=start_frame={trim_n},setpts=PTS-STARTPTS"
+            # Aproximación conservadora para offset de crossfade (asume ~16 fps si no se conoce exacto)
+            d = max(0.1, d - (trim_n / 16.0))
+        else:
+            chain += ",setpts=PTS-STARTPTS"
+        filter_parts.append(f"{chain}[v{idx}]")
+        durations.append(d)
+
+    if fade > 0.01:
+        prev = "v0"
+        offset = max(0.0, durations[0] - fade)
+        for idx in range(1, len(paths)):
+            out_lbl = f"xf{idx}" if idx < len(paths) - 1 else "vout"
+            filter_parts.append(
+                f"[{prev}][v{idx}]xfade=transition=fade:duration={fade:.3f}:offset={offset:.3f}[{out_lbl}]"
+            )
+            prev = out_lbl
+            offset = max(0.0, offset + durations[idx] - fade)
+    else:
+        concat_in = "".join(f"[v{idx}]" for idx in range(len(paths)))
+        filter_parts.append(f"{concat_in}concat=n={len(paths)}:v=1:a=0[vout]")
+
+    cmd = [
+        "ffmpeg", "-y", *inputs,
+        "-filter_complex", ";".join(filter_parts),
+        "-map", "[vout]",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17",
+        "-movflags", "+faststart",
+        str(out_path),
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if res.returncode != 0 or not out_path.exists():
+        return None, f"❌ Error uniendo videos: {res.stderr[-300:]}"
+    return str(out_path), f"✅ {len(paths)} videos unidos en {out_path.name} (trim={trim_n}f, crossfade={fade:.2f}s)."
+
+
 def load_output_records(folder: Path) -> list[dict[str, Any]]:
     """Carga registros de galería desde outputs/ (incluye seed si viene en el nombre rv_*_<seed>.png)."""
     records: list[dict[str, Any]] = []
@@ -1524,6 +1650,48 @@ def build_ui(
                             lines=2,
                         )
                         i2v_video_out = gr.Video(label="Video generado")
+                        i2v_last_frame_btn = gr.Button("📸 Usar último frame como nueva entrada")
+
+            # ================================================================
+            # PESTAÑA: UNIR VIDEOS (CONTINUACIONES)
+            # ================================================================
+            with gr.Tab("🎞️ Unir Videos", id="tab_merge") as merge_tab:
+                gr.Markdown(
+                    "Une varios clips `.mp4` en un solo video continuo con **ffmpeg** (sin usar GPU). "
+                    "Recortar 1–4 frames al inicio del clip siguiente ayuda a eliminar el frame duplicado y la mini pausa."
+                )
+                with gr.Row():
+                    with gr.Column(scale=5):
+                        merge_refresh_btn = gr.Button("🔄 Actualizar lista de outputs/")
+                        merge_choices_dd = gr.Dropdown(
+                            label="Clips guardados en outputs/ (se unen en el orden que los elijas)",
+                            choices=scan_output_videos(OUTPUTS_DIR),
+                            multiselect=True,
+                        )
+                        merge_upload = gr.File(
+                            label="O sube videos .mp4 sueltos (opcional, se agregan al final)",
+                            file_count="multiple",
+                            file_types=["video"],
+                        )
+                        with gr.Row():
+                            merge_trim_sl = gr.Slider(
+                                label="Recortar inicio del clip siguiente (frames)",
+                                minimum=0,
+                                maximum=12,
+                                step=1,
+                                value=1,
+                            )
+                            merge_fade_sl = gr.Slider(
+                                label="Crossfade (segundos, 0 = corte limpio)",
+                                minimum=0.0,
+                                maximum=1.0,
+                                step=0.05,
+                                value=0.0,
+                            )
+                        merge_btn = gr.Button("🔗 Unir en 1 video", variant="primary")
+                        merge_status = gr.Textbox(label="Estado", interactive=False, lines=2)
+                    with gr.Column(scale=5):
+                        merge_video_out = gr.Video(label="Video unido")
 
             # ================================================================
             # PESTAÑA 3: GALERÍA DEDICADA (OUTPUT)
@@ -2717,6 +2885,45 @@ def build_ui(
             fn=download_identity_models,
             inputs=[],
             outputs=[identity_dl_status],
+        )
+
+        def on_use_last_frame(video_path: str | None) -> tuple[Any, str]:
+            frame_path, msg = extract_last_frame(video_path or "")
+            if not frame_path:
+                return gr.update(), msg
+            return frame_path, msg
+
+        i2v_last_frame_btn.click(
+            fn=on_use_last_frame,
+            inputs=[i2v_video_out],
+            outputs=[i2v_image_in, i2v_status],
+        )
+
+        # ---- Unir Videos ----
+        def refresh_merge_videos() -> Any:
+            return gr.update(choices=scan_output_videos(OUTPUTS_DIR))
+
+        def run_merge(
+            selected_paths: list[str] | None,
+            uploaded_files: Any,
+            trim_frames: int,
+            crossfade_sec: float,
+        ) -> tuple[Any, str]:
+            all_paths = list(selected_paths or [])
+            if uploaded_files:
+                for x in uploaded_files:
+                    p = x["name"] if isinstance(x, dict) and "name" in x else getattr(x, "name", str(x))
+                    if p:
+                        all_paths.append(p)
+            out_path, msg = stitch_videos(all_paths, trim_frames=int(trim_frames), crossfade_sec=float(crossfade_sec))
+            return out_path, msg
+
+        merge_refresh_btn.click(fn=refresh_merge_videos, inputs=[], outputs=[merge_choices_dd])
+        merge_tab.select(fn=refresh_merge_videos, inputs=[], outputs=[merge_choices_dd])
+        merge_btn.click(
+            fn=run_merge,
+            inputs=[merge_choices_dd, merge_upload, merge_trim_sl, merge_fade_sl],
+            outputs=[merge_video_out, merge_status],
         )
 
         # ---- Galería dedicada (Output) ----

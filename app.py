@@ -144,6 +144,8 @@ body.rv-fs .icon-button-wrapper button[title="Close"],
     line-height: 1.25;
     cursor: pointer;
     padding: 0;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 .sf-tag-help {
     position: relative;
@@ -297,15 +299,24 @@ CUSTOM_JS = """
 
   const state = (window._sfPgState = window._sfPgState || { selected: [] });
 
+  const getFieldEl = (containerId) =>
+    document.querySelector(`#${containerId} textarea, #${containerId} input[type="text"], #${containerId} input:not([type])`);
+
   const emitText = (el, val) => {
     if (!el) return;
-    el.value = val;
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) {
+      setter.call(el, val);
+    } else {
+      el.value = val;
+    }
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
 
   const getCustomVal = (block) => {
-    const el = document.querySelector(`#sf-pg-custom-${block} textarea`);
+    const el = getFieldEl(`sf-pg-custom-${block}`);
     return el ? el.value.trim().replace(/^,+|,+$/g, '').trim() : '';
   };
 
@@ -401,7 +412,7 @@ CUSTOM_JS = """
     const extCustom = getCustomVal('extras');
     if (extCustom) parts.push(extCustom);
 
-    const out = document.querySelector('#sf-pg-output textarea');
+    const out = getFieldEl('sf-pg-output');
     emitText(out, parts.join(', '));
     syncChips();
     renderWeights();
@@ -415,7 +426,7 @@ CUSTOM_JS = """
   window._sfPgClearAll = () => {
     state.selected = [];
     CUSTOM_IDS.forEach((id) => {
-      emitText(document.querySelector(`#${id} textarea`), '');
+      emitText(getFieldEl(id), '');
     });
     const breakChk = document.querySelector('#sf-pg-break input[type="checkbox"]');
     if (breakChk && breakChk.checked) {
@@ -445,7 +456,7 @@ CUSTOM_JS = """
     if (negBtn) {
       e.preventDefault();
       const tag = (negBtn.getAttribute('data-tag') || '').trim();
-      const ta = document.querySelector('#sf-pg-neg-output textarea');
+      const ta = getFieldEl('sf-pg-neg-output');
       if (!tag || !ta) return;
       const tags = (ta.value || '').split(',').map((t) => t.trim()).filter(Boolean);
       const idx = tags.findIndex((t) => t.toLowerCase() === tag.toLowerCase());
@@ -481,13 +492,20 @@ CUSTOM_JS = """
   });
 
   window._sfPgClearNeg = () => {
-    emitText(document.querySelector('#sf-pg-neg-output textarea'), '');
+    emitText(getFieldEl('sf-pg-neg-output'), '');
     document.querySelectorAll('.sf-neg-chip.active').forEach((chip) => chip.classList.remove('active'));
   };
 
+  let isRebuilding = false;
   document.addEventListener('input', (e) => {
+    if (isRebuilding) return;
     if (CUSTOM_IDS.some((id) => e.target.closest(`#${id}`))) {
-      rebuildPrompt();
+      isRebuilding = true;
+      try {
+        rebuildPrompt();
+      } finally {
+        isRebuilding = false;
+      }
     } else if (e.target.closest('#sf-pg-search')) {
       const q = (e.target.value || '').trim().toLowerCase();
       document.querySelectorAll('.sf-tag-cat').forEach((cat) => {

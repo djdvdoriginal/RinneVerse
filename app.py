@@ -769,6 +769,7 @@ def _collect_params(
     face_crop_x: float,
     face_crop_y: float,
     face_crop_zoom: float,
+    face_crop_rotate: float,
     two_stage: bool,
     stage1_ckpt: str,
     switch_step: int,
@@ -810,6 +811,7 @@ def _collect_params(
         "face_crop_x": float(face_crop_x),
         "face_crop_y": float(face_crop_y),
         "face_crop_zoom": float(face_crop_zoom),
+        "face_crop_rotate": float(face_crop_rotate),
         "two_stage": bool(two_stage),
         "stage1_checkpoint": stage1_ckpt,
         "switch_step": int(switch_step),
@@ -842,14 +844,18 @@ def crop_face_to_square(
     x_pct: float = 50.0,
     y_pct: float = 25.0,
     zoom: float = 1.0,
+    rotate_deg: float = 0.0,
     out_size: int = 1024,
 ) -> str:
-    """Recorta una foto de rostro a cuadrado 1:1 con encuadre (X%, Y%) y zoom ajustables."""
+    """Recorta una foto de rostro a cuadrado 1:1 con rotación (°), encuadre (X%, Y%) y zoom ajustables."""
     p = Path(image_path)
     if not p.exists():
         return image_path
     with Image.open(p) as im:
         im = im.convert("RGB")
+        deg = float(rotate_deg)
+        if abs(deg) > 0.01:
+            im = im.rotate(-deg, resample=Image.BICUBIC, expand=True, fillcolor=(0, 0, 0))
         w, h = im.size
         base_side = min(w, h)
         z = max(1.0, min(float(zoom), 3.0))
@@ -863,7 +869,10 @@ def crop_face_to_square(
             cropped = cropped.resize((out_size, out_size), Image.LANCZOS)
         crop_dir = Path(tempfile.gettempdir()) / "rv_face_crops"
         crop_dir.mkdir(parents=True, exist_ok=True)
-        key = f"{p.stem}_{p.stat().st_size}_{int(p.stat().st_mtime)}_{int(x_pct)}_{int(y_pct)}_{int(round(z * 100))}.png"
+        key = (
+            f"{p.stem}_{p.stat().st_size}_{int(p.stat().st_mtime)}_"
+            f"{int(x_pct)}_{int(y_pct)}_{int(round(z * 100))}_{int(round(deg))}.png"
+        )
         out_path = crop_dir / key
         if not out_path.exists():
             cropped.save(out_path, format="PNG")
@@ -1109,6 +1118,13 @@ def build_ui(
                                     step=0.05,
                                     value=1.0,
                                 )
+                            face_crop_rotate_sl = gr.Slider(
+                                label="Rotación (°)",
+                                minimum=-180,
+                                maximum=180,
+                                step=1,
+                                value=0,
+                            )
 
                         demo_mode_chk = gr.Checkbox(
                             label="Modo simulación (sin GPU, para probar la UI en local)",
@@ -1503,6 +1519,7 @@ def build_ui(
             face_crop_x_sl,
             face_crop_y_sl,
             face_crop_zoom_sl,
+            face_crop_rotate_sl,
             two_stage_chk,
             stage1_ckpt_dd,
             switch_step_sl,
@@ -1538,18 +1555,35 @@ def build_ui(
             x_pct: float,
             y_pct: float,
             zoom: float,
+            rotate_deg: float,
         ) -> str | None:
             paths = extract_face_images(files)
             if not paths:
                 return None
             if not enabled:
                 return paths[0]
-            return crop_face_to_square(paths[0], x_pct=x_pct, y_pct=y_pct, zoom=zoom)
+            return crop_face_to_square(
+                paths[0], x_pct=x_pct, y_pct=y_pct, zoom=zoom, rotate_deg=rotate_deg
+            )
 
-        for fc_comp in (face_image_in, face_crop_enabled_chk, face_crop_x_sl, face_crop_y_sl, face_crop_zoom_sl):
+        for fc_comp in (
+            face_image_in,
+            face_crop_enabled_chk,
+            face_crop_x_sl,
+            face_crop_y_sl,
+            face_crop_zoom_sl,
+            face_crop_rotate_sl,
+        ):
             fc_comp.change(
                 fn=update_face_crop_preview,
-                inputs=[face_image_in, face_crop_enabled_chk, face_crop_x_sl, face_crop_y_sl, face_crop_zoom_sl],
+                inputs=[
+                    face_image_in,
+                    face_crop_enabled_chk,
+                    face_crop_x_sl,
+                    face_crop_y_sl,
+                    face_crop_zoom_sl,
+                    face_crop_rotate_sl,
+                ],
                 outputs=[face_crop_preview],
             )
 
@@ -1897,6 +1931,7 @@ def build_ui(
                                     x_pct=cfg_now["face_crop_x"],
                                     y_pct=cfg_now["face_crop_y"],
                                     zoom=cfg_now["face_crop_zoom"],
+                                    rotate_deg=cfg_now["face_crop_rotate"],
                                 )
                                 if cfg_now["face_crop_enabled"]
                                 else fpath

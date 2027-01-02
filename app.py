@@ -438,7 +438,7 @@ CUSTOM_JS = """
   };
 
   document.addEventListener('click', (e) => {
-    const tagBtn = e.target.closest('.sf-tag-btn');
+    const tagBtn = e.target.closest('.sf-tag-btn:not(.sf-neg-btn)');
     if (tagBtn) {
       e.preventDefault();
       const tag = (tagBtn.getAttribute('data-tag') || '').trim();

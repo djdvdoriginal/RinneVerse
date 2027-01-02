@@ -1,4 +1,4 @@
-"""Interfaz Gradio unificada de RinneVerse (Primer Frame SDXL + I2V Wan 2.2 + Descargador CivitAI)."""
+"""Interfaz Gradio unificada de RinneVerse (T2I SDXL + I2V Wan 2.2 + Descargador CivitAI)."""
 
 from __future__ import annotations
 
